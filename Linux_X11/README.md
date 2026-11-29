@@ -563,3 +563,260 @@ $ hexdump --canonical output_f90.bin
 0.3338755959536779
 ```
   - This matches the value shown in the text file
+- To read the above produced binary, a following fortran code might be used:
+```f90
+Program test
+implicit none
+  integer*8:: N
+  integer*4:: dim
+  real*8:: x
+  character*14:: t1
+  character*12:: t2
+  open(10,file="output_f90.bin",form="unformatted", action="Read")
+  read(10) t1
+  print *, t1
+  read(10) N
+  print *, N
+  read(10) t2
+  print *, t2
+  read(10) dim
+  print *, dim
+  read(10) t2
+  print *, t2
+  read(10) x
+  print *, x
+  close(10)  
+end program test
+```
+- Demo:
+```bash
+$ ./freader.exe 
+ NumberOfPoints
+                   10
+ NumberOfAxis
+           3
+ PositionData
+  0.33387559595367788     
+```
+
+### Decoding C++ binary file 
+- See a following code for writing C/C++ binary. Actually, writing bare binary in C/C++ is not recommended. Use common binary formats like VTK or HDF5 for portability
+  - The most of code is from Gemini
+```c++
+#include<iostream>
+#include<fstream>
+#include<string>
+#include<random>
+int main() {
+  std::mt19937 rng(std::random_device{}());
+  std::uniform_real_distribution<double> dist(0.0, 1.0);  
+  std::string fname = "data_cpp.bin";
+  std::string hdr1 = "NumberOfPoints";
+  std::string hdr2 = "NumberOfAxis";
+  std::string hdr3 = "PositionData";
+  long N = 10;
+  int dim = 3;
+  double x;
+  std::ofstream outf(fname, std::ios::binary);
+  if (!outf) { std::cerr << "Error opening file\n"; return 1; }
+  size_t stext = hdr1.size();
+  outf.write(reinterpret_cast<const char*>(&stext), sizeof(stext));
+  outf.write(hdr1.data(),stext);
+  outf.write(reinterpret_cast<const char*>(&N), sizeof(N));
+  stext = hdr2.size();
+  outf.write(reinterpret_cast<const char*>(&stext), sizeof(stext));
+  outf.write(hdr2.data(),stext);
+  outf.write(reinterpret_cast<const char*>(&dim), sizeof(dim));
+  stext = hdr3.size();
+  outf.write(reinterpret_cast<const char*>(&stext), sizeof(stext));
+  outf.write(hdr3.data(),stext);
+  for (int i=0 ; i<N*dim; i++) {
+    x = dist(rng);
+    outf.write(reinterpret_cast<const char*>(&x), sizeof(x));
+  }
+  outf.close();
+  return 0;
+}
+```
+- Demo:
+```bash
+$ xxd data_cpp.bin 
+00000000: 0e00 0000 0000 0000 4e75 6d62 6572 4f66  ........NumberOf
+00000010: 506f 696e 7473 0a00 0000 0000 0000 0c00  Points..........
+00000020: 0000 0000 0000 4e75 6d62 6572 4f66 4178  ......NumberOfAx
+00000030: 6973 0300 0000 0c00 0000 0000 0000 506f  is............Po
+00000040: 7369 7469 6f6e 4461 7461 8ffb 9549 cf9b  sitionData...I..
+00000050: 703f b941 b420 29af ef3f c23d 84ef 2d5e  p?.A. )..?.=..-^
+00000060: b53f 78ed 18ef a2a1 ee3f fbe3 96e3 f2b6  .?x......?......
+00000070: ea3f ab1f f6f6 2e95 e33f 3341 44b1 9162  .?.......?3AD..b
+```
+- Basically C/C++ binary is similar to Fortran binary, having 8-bytes leading record markers. However there is no trailing record marker after the written data
+- Long, integer, float, double numbers are written without any record markers
+  - This is why C/C++ binary is smaller than Fortran binary while they contain the same amount of data
+
+### Reading Fortran binary in C++
+- Let's read the fortran binary above in the C/C++ code
+  - The most of code is from Gemini
+```c++
+#include <iostream>
+#include <fstream>
+#include <string>
+#include <iomanip>
+#include <cstdint>
+int main() {
+    std::ifstream file("output_f90.bin", std::ios::binary);
+    if (!file) {
+        std::cerr << "Error opening file.\n";
+        return 1;
+    }
+    // As shown above, each data in Fortran binary has 4-byte leading/trailing record markers
+    int32_t marker_start = 0;
+    int32_t marker_end = 0;
+    std::string text;
+    // Reading NumberOfPoints
+    {
+    file.read(reinterpret_cast<char*>(&marker_start), sizeof(marker_start));
+    text.resize(marker_start);
+    file.read(reinterpret_cast<char*>(text.data()), marker_start);
+    file.read(reinterpret_cast<char*>(&marker_end), sizeof(marker_end));
+    if (marker_start != marker_end) {  std::cerr << "Record marker mismatch!\n"; return 1; }
+    std::cout << "Just read : " <<  text << std::endl;
+    }
+    // Reading N
+    {
+    file.read(reinterpret_cast<char*>(&marker_start), sizeof(marker_start));
+    long N;
+    file.read(reinterpret_cast<char*>(&N), marker_start);
+    file.read(reinterpret_cast<char*>(&marker_end), sizeof(marker_end));
+    if (marker_start != marker_end) {  std::cerr << "Record marker mismatch!\n"; return 1; }
+    std::cout << "Just read : " <<  N << std::endl;
+    }
+    // Reading NumberOfAxis
+    {
+    file.read(reinterpret_cast<char*>(&marker_start), sizeof(marker_start));
+    text.resize(marker_start);
+    file.read(reinterpret_cast<char*>(text.data()), marker_start);
+    file.read(reinterpret_cast<char*>(&marker_end), sizeof(marker_end));
+    if (marker_start != marker_end) {  std::cerr << "Record marker mismatch!\n"; return 1; }
+    std::cout << "Just read : " <<  text << std::endl;
+    }
+    // Reading dim
+    {
+    file.read(reinterpret_cast<char*>(&marker_start), sizeof(marker_start));
+    int dim;
+    file.read(reinterpret_cast<char*>(&dim), marker_start);
+    file.read(reinterpret_cast<char*>(&marker_end), sizeof(marker_end));
+    if (marker_start != marker_end) {  std::cerr << "Record marker mismatch!\n"; return 1; }
+    std::cout << "Just read : " <<  dim << std::endl;
+    }
+    // Reading PositionData
+    {
+    file.read(reinterpret_cast<char*>(&marker_start), sizeof(marker_start));
+    text.resize(marker_start);
+    file.read(reinterpret_cast<char*>(text.data()), marker_start);
+    file.read(reinterpret_cast<char*>(&marker_end), sizeof(marker_end));
+    if (marker_start != marker_end) {  std::cerr << "Record marker mismatch!\n"; return 1; }
+    std::cout << "Just read : " <<  text << std::endl;
+    }
+    // Reading x
+    {
+    file.read(reinterpret_cast<char*>(&marker_start), sizeof(marker_start));
+    double x;
+    file.read(reinterpret_cast<char*>(&x), marker_start);
+    file.read(reinterpret_cast<char*>(&marker_end), sizeof(marker_end));
+    if (marker_start != marker_end) {  std::cerr << "Record marker mismatch!\n"; return 1; }
+    std::cout << "Just read : " << std::setprecision(10) << x << std::endl;
+    }
+    return 0;
+}
+```
+- Demo:
+```bash
+$ ./f_reader.exe 
+Just read : NumberOfPoints
+Just read : 10
+Just read : NumberOfAxis
+Just read : 3
+Just read : PositionData
+Just read : 0.333875596
+```
+
+### Writing Fortran binary in C++
+- Let's write a C++ code, producing a fortran-binary compatible one
+  - The most of code is from Gemini
+```cpp
+#include <iostream>
+#include <fstream>
+#include <string>
+#include <cstdint>
+int main() {
+    std::ofstream out("new_f.bin", std::ios::binary);
+    if (!out) {
+        std::cerr << "Failed to open file.\n";
+        return 1;
+    }
+    std::string txt;
+    {
+    txt.resize(14); txt = "NumberOfPoints";    
+    int32_t byte_length = static_cast<int32_t>(txt.size());
+    out.write(reinterpret_cast<const char*>(&byte_length), sizeof(byte_length));
+    out.write(reinterpret_cast<const char*>(txt.data()), byte_length);
+    out.write(reinterpret_cast<const char*>(&byte_length), sizeof(byte_length));
+    }
+    {
+    long N=10;
+    int32_t byte_length = static_cast<int32_t>(sizeof(N));
+    out.write(reinterpret_cast<const char*>(&byte_length), sizeof(byte_length));
+    out.write(reinterpret_cast<const char*>(&N), byte_length);
+    out.write(reinterpret_cast<const char*>(&byte_length), sizeof(byte_length));
+    }
+    {
+    txt.resize(12); txt = "NumberOfAxis";    
+    int32_t byte_length = static_cast<int32_t>(txt.size());
+    out.write(reinterpret_cast<const char*>(&byte_length), sizeof(byte_length));
+    out.write(reinterpret_cast<const char*>(txt.data()), byte_length);
+    out.write(reinterpret_cast<const char*>(&byte_length), sizeof(byte_length));
+    }
+    {
+    int dim=3;
+    int32_t byte_length = static_cast<int32_t>(sizeof(dim));
+    out.write(reinterpret_cast<const char*>(&byte_length), sizeof(byte_length));
+    out.write(reinterpret_cast<const char*>(&dim), byte_length);
+    out.write(reinterpret_cast<const char*>(&byte_length), sizeof(byte_length));
+    }
+    {
+    txt.resize(12); txt = "PositionData";    
+    int32_t byte_length = static_cast<int32_t>(txt.size());
+    out.write(reinterpret_cast<const char*>(&byte_length), sizeof(byte_length));
+    out.write(reinterpret_cast<const char*>(txt.data()), byte_length);
+    out.write(reinterpret_cast<const char*>(&byte_length), sizeof(byte_length));
+    }
+    {
+    double x = 0.333875596;
+    int32_t byte_length = static_cast<int32_t>(sizeof(x));
+    out.write(reinterpret_cast<const char*>(&byte_length), sizeof(byte_length));
+    out.write(reinterpret_cast<const char*>(&x), byte_length);
+    out.write(reinterpret_cast<const char*>(&byte_length), sizeof(byte_length));
+    }
+    out.close();
+    return 0;
+}
+```
+- Demo:
+```bash
+$ xxd new_f.bin 
+00000000: 0e00 0000 4e75 6d62 6572 4f66 506f 696e  ....NumberOfPoin
+00000010: 7473 0e00 0000 0800 0000 0a00 0000 0000  ts..............
+00000020: 0000 0800 0000 0c00 0000 4e75 6d62 6572  ..........Number
+00000030: 4f66 4178 6973 0c00 0000 0400 0000 0300  OfAxis..........
+00000040: 0000 0400 0000 0c00 0000 506f 7369 7469  ..........Positi
+00000050: 6f6e 4461 7461 0c00 0000 0800 0000 1929  onData.........)
+00000060: 70bf 375e d53f 0800 0000                 p.7^.?....
+$ ./freader.exe 
+ NumberOfPoints
+                   10
+ NumberOfAxis
+           3
+ PositionData
+  0.33387559600000000     
+```
