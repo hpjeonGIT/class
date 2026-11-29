@@ -483,3 +483,83 @@ int main() {
 - 09 is found at address 04
 - 0A (which is 10 in decimal) at address 08
 - As 4 int values (5,9,10,11) consume the first 64bit addresses, 'hello' is stored in the next address 00000010
+
+## How to decode a binary format (From Gemini)
+1. Hunt for the File Signature (Magic Bytes)
+    - The very first few bytes of a file usually tell you exactly what format it is.
+    - What to do: Look at the top-left hex values or the beginning of the ASCII text column.
+    - Examples: 89 50 4E 47 translates to .PNG, 4D 5A translates to MZ (a Windows Executable), and PK indicates a .ZIP file.
+    - Action: If you find a signature, look up the format specification online rather than trying to decode it manually from scratch.
+2. Scan for Plain Text Strings
+    - Many binary formats embed readable data inside them, such as usernames, asset paths, or configuration text.
+    - What to do: Scroll through the ASCII column on the right or use the editor's Find function to search for known text strings.
+    - Clue: Finding repeating words can give you a clue about what section of the file you are looking at (e.g., a list of image file names means a texture directory is nearby).
+3. Use a Data Inspector for Numbers
+    - Computers store numbers (integers, floats) as sequences of bytes, which look completely unreadable in ASCII.
+    - What to do: Select a block of 2, 4, or 8 bytes and look at your editor's Data Inspector panel.
+    - Clue: It will automatically translate those bytes into numbers. If you select 4 bytes and the inspector says 1024, you likely found a 32-bit integer. If the number is a massive, illogical fraction, it's probably not a float.
+    - Watch the Endianness: Toggle between Little-Endian and Big-Endian in your editor's settings. If a number like 256 turns into 65,536 when flipped, you'll figure out which byte order the file structure uses.
+4. Map the File Layout
+    - Most custom binary files follow a strict structural template:
+```
+HEADER -> Magic bytes, version number, and file sizes
+INDEX / TABLE OF CONTENTS -> Pointers to where data chunks start
+DATA BLOCKS -> The actual content
+```
+
+### Decoding the format of Fortran binary file
+- For the following fortran code:
+```f90
+Program test
+implicit none
+  integer*8 :: N = 10, i, j
+  real*8 :: xx(10,3), tmp
+  do i=1,N
+    do j=1,3
+      CALL RANDOM_NUMBER(tmp)
+      xx(i,j) = tmp
+    end do
+  end do
+  open(10, file="output_f90.bin", form="unformatted")
+  open(20, file="output_f90.txt", form="formatted")
+  write(10) "NumberOfPoints"; write(20,*) "NumberOfPoints"
+  write(10) N ; write(20,*) N
+  write(10) "NumberOfAxis" ; write(20,*) "NumberOfAxis"
+  write(10) 3 ; write(20,*) 3
+  write(10) "PositionData"; write(20,*) "PositionData"
+  do i=1,N
+     do j = 1,3
+       write(10) xx(i,j); write(20,*) xx(i,j)
+     end do
+  end do
+  close(10)  
+  close(20)
+End Program test
+```
+- This program generates output_f90.bin and output_f90.txt
+  - Text file is for the reference
+```bash
+$ hexdump --canonical output_f90.bin 
+00000000  0e 00 00 00 4e 75 6d 62  65 72 4f 66 50 6f 69 6e  |....NumberOfPoin|
+00000010  74 73 0e 00 00 00 08 00  00 00 0a 00 00 00 00 00  |ts..............|
+00000020  00 00 08 00 00 00 0c 00  00 00 4e 75 6d 62 65 72  |..........Number|
+00000030  4f 66 41 78 69 73 0c 00  00 00 04 00 00 00 03 00  |OfAxis..........|
+00000040  00 00 04 00 00 00 0c 00  00 00 50 6f 73 69 74 69  |..........Positi|
+00000050  6f 6e 44 61 74 61 0c 00  00 00 08 00 00 00 78 6d  |onData........xm|
+00000060  63 bf 37 5e d5 3f 08 00  00 00 08 00 00 00 e6 94  |c.7^.?..........|
+00000070  27 46 1e f6 d8 3f 08 00  00 00 08 00 00 00 3e b8  |'F...?........>.|
+```
+- In the first hex line, the 4-byte leading record marker `0e 00 00 00` means 14 bytes, saying 14 bytes data will follow. Note that after the string of `NumberOfPoints`, 4-byte trailing record marker `0e 00 00 00` follows, confirming record integrity
+- `08 00  00 00` in the second hex line is the 4-byte leading record marker, saying 8 bytes data will follow. Actually it contains `0a 00 00 00 00 00 00 00` which is 10 as 8 byte integer. `08 00 00 00` follows as the 4-byte trailing record marker
+- In the third hex line, `0c 00  00 00` is the 4-byte leading record marker, showing 12 bytes string `NumberOfAxis`. `0c 00  00 00` follows as the 4-byte trailing record marker in the 4th hex line
+- In the fourth hex line, `04 00 00 00` is the 4-byte leading record marker, showing 4bytes data will follow, which is `03 00 00 00`. After then 4-byte trailing record marker `04 00 00 00` follows
+- In the fifth hex line, 4-byte leading marker `0c 00  00 00` says 12 bytes string will follow, which is `PositionData`. In the sixth line, the 4-byte trailing record marker `0c 00  00 00` follows
+- In the sixth line, the 4-byte leading record maker `08 00 00 00` shows that 8 byte data will appear. `78 6d 63 bf 37 5e d5 3f` is the content while the next `08 00 00 00` is the trailing record marker. Then this format repeats until the end
+```python
+>>> import struct
+>>> hex_value = "3fd55e37bf636d78" # note that binary file is the little endian
+>>> value = struct.unpack(">d", bytes.fromhex(hex_value))[0]
+>>> value
+0.3338755959536779
+```
+  - This matches the value shown in the text file
