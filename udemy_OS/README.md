@@ -629,6 +629,10 @@ I am PID: 22454
 # Now run ./killer 22454 from another terminal
 [1]+  Stopped                 ./a.out
 ```
+- Sending SIGNAL using kill command
+  - Sending SIGINT (Interrupt): `kill -SIGINT <pid>` or `kill -INT <pid>` or ctrl+c
+  - Sending SIGARM (Alarm Clock): `kill -ALRM <pid>` or `kill -SIGALRM <pid>`
+  - Sending SIGKILL (Terminate): `kill -SIGKILL <pid>` or `kill -9 <pid>`
 
 ### 18. Sigaction Structure
 - Definition of sigaction
@@ -898,18 +902,1236 @@ Killed
 ```
 
 ### 22. Problem 2
+- Laboratory 2 - Problem 2
+- Download the alarm2.c file available in the resources of this lesson.
+  - a) Execute alarm2 in a terminal. Open another one, find out the pid of the alarm2 process and use the kill command to send the - ALRM signal several times. What behaviour can you see? The time control behaved as the code pretended?
+  - b) Can the associated treatment of any signal be modified?
+  - c) Think how we could fix the code to detect when SIGALRM reaches us without being related to any timer.
+    - Replace `alarm(10);` with `if (alarm(10)>0) error_and_exit("alarm",1);`
+```c
+#include <unistd.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <signal.h>
+#include <string.h>
+void
+error_and_exit (char *msg, int exit_status)
+{
+  perror (msg);
+  exit (exit_status);
+}
+/* THIS VARIABLE IS ACCESSED FROM THE TREATMENT FUNCTION TO THE SIGNAL AND FROM THE MAIN */
+int seconds = 0;
+/* SIGALRM SIGNAL TREATMENT FUNCTION */
+void
+function_alarm (int s)
+{
+  char buff[256];
+  seconds = seconds + 10;
+  sprintf (buff, "ALARM pid=%d: %d seconds\n", getpid (), seconds);
+  write (1, buff, strlen (buff));
+}
+int
+main (int argc, char *argv[])
+{
+  struct sigaction sa;
+  sigset_t mask;
+  sigemptyset (&mask);
+  sigaddset (&mask, SIGALRM);
+  sigprocmask (SIG_BLOCK, &mask, NULL);
+  /* WE REPROGRAM THE SIGALRM SIGNAL */
+  sa.sa_handler = &function_alarm;
+  sa.sa_flags = SA_RESTART;
+  sigfillset (&sa.sa_mask);
+  if (sigaction (SIGALRM, &sa, NULL) < 0)
+    error_and_exit ("sigaction", 1);
+  while (seconds < 100)
+    {
+      alarm(10);
+      /* We block ourselves waiting for an event to arrive */
+      sigfillset (&mask);
+      sigdelset (&mask, SIGALRM);
+      sigdelset (&mask, SIGINT); 
+      sigsuspend (&mask);
+    }
+  exit (1);
+}
+```
+- Demo:
+```bash
+$ ./prob2.exe 
+ALARM pid=6205: 10 seconds
+ALARM pid=6205: 20 seconds
+ALARM pid=6205: 30 seconds # kill 6205 from another terminal
+Terminated
+```
+- What if `sigdelset (&mask, SIGINT);` is commented out?
+  - As it is, ctrl+c will terminate the program instantly
+    - SIGINT is unblocked during sisgsuspend(). So it works immediately
+  - When commented out, ctrl+c will not work until `alarm(10)` is completed.
+    - SIGINT is blocked from sigfillset()
 
 ### 23. Problem 3
+- Laboratory 2 - Problem 3
+  - Download the alarm3.c file available in the resources of this lesson. Who receives the SIGALRM: the parent, the child, or both? How did you check it? Modify the “function_alarm” function to make that the message also writes the pid of the process, in a way that we can easily see which process receives the signals.
+    - Both receive their own signal
+```c
+#include <unistd.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <signal.h>
+#include <string.h>
+void
+error_and_exit (char *msg, int exit_status)
+{
+  perror (msg);
+  exit (exit_status);
+}
+int seconds = 0;
+void
+function_alarm (int signal)
+{
+  char buff[256];
+  seconds = seconds + 10;
+  sprintf (buff, "ALARM pid=%d: %d seconds\n",getpid(), seconds);
+  write (1, buff, strlen (buff));
+}
+int
+main (int argc, char *argv[])
+{
+  struct sigaction sa;
+  sigset_t mask;
+  /* WE PREVENT THE SIGALRM FROM ARRIVING OUTSIDE THE SIGSUSPEND */
+  sigemptyset (&mask);
+  sigaddset (&mask, SIGALRM);
+  sigprocmask (SIG_BLOCK, &mask, NULL);
+/* WE REPROGRAM THE SIGALRM SIGNAL */
+  sa.sa_handler = &function_alarm;
+  sa.sa_flags = SA_RESTART;
+  sigfillset (&sa.sa_mask);
+  if (sigaction (SIGALRM, &sa, NULL) < 0)
+    error_and_exit ("sigaction", 1);
+  if (fork () < 0)
+    error_and_exit ("fork", 1);
+  while (seconds < 200)
+    {
+      alarm (10);
+      sigfillset (&mask);
+      sigdelset (&mask, SIGALRM);
+      sigdelset (&mask, SIGINT);
+      sigsuspend (&mask);
+    }
+  exit (1);
+}
+```
+- Demo:
+```bash
+$ ./prob3.exe 
+ALARM pid=12418: 10 seconds
+ALARM pid=12419: 10 seconds
+ALARM pid=12419: 20 seconds # $ kill -ALRM 12419 from another terminal
+ALARM pid=12418: 20 seconds
+ALARM pid=12419: 30 seconds
+ALARM pid=12419: 40 seconds
+```
 
 ### 24. Problem 4
+- Download the alarm4.c file available in the resources of this lesson.
+  - How many SIGALRMS programs each process? Who receives the alarm: the parent, the child, or both? What happens to the parent? How did you check? Modify the code in such a way that the first alarm is programmed by the parent before the fork
+    - Child will never exit?
+```c
+#include <unistd.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <signal.h>
+#include <string.h>
+#include <sys/types.h>
+void
+error_and_exit (char *msg, int exit_status)
+{
+  perror (msg);
+  exit (exit_status);
+}
+int seconds = 0;
+void
+function_alarm (int signal)
+{
+  char buff[256];
+  seconds = seconds + 10;
+  sprintf (buff, "ALARM pid=%d: %d seconds\n", getpid (), seconds);
+  write (1, buff, strlen (buff));
+}
+int
+main (int argc, char *argv[])
+{
+  struct sigaction sa;
+  sigset_t mask;
+  /* WE AVOID TREATING THE SIGALRM OUTSIDE THE SIGSUSPEND */
+  sigemptyset (&mask);
+  sigaddset (&mask, SIGALRM);
+  sigprocmask (SIG_BLOCK, &mask, NULL);
+  /* WE REPROGRAM THE SIGALRM SIGNAL */
+  sa.sa_handler = &function_alarm;
+  sa.sa_flags = SA_RESTART;
+  sigfillset (&sa.sa_mask);
+  if (sigaction (SIGALRM, &sa, NULL) < 0)
+    error_and_exit ("sigaction", 1);
+  //alarm(2);
+  switch (fork ())
+    {
+    case -1:
+      error_and_exit ("fork", 1);
+    case 0:
+      alarm (10);   // THE CHILD RECEIVES THE SIGALRM IN 10 SECONDS
+    }
+  while (seconds < 100) // both parent/child run this loop
+    {
+      sigfillset (&mask);
+      sigdelset (&mask, SIGALRM);
+      sigdelset (&mask, SIGINT);
+      sigsuspend (&mask); // initially, parent is stuck as there is no alarm for parent yet
+      alarm (10);
+    }
+  exit (1);
+}
+```
+- Demo:
+```bash
+$ ./prob4.exe 
+ALARM pid=14280: 10 seconds # only CHILD runs initially
+ALARM pid=14280: 20 seconds
+ALARM pid=14280: 30 seconds
+ALARM pid=14280: 40 seconds
+ALARM pid=14280: 50 seconds
+ALARM pid=14280: 60 seconds
+ALARM pid=14280: 70 seconds
+ALARM pid=14280: 80 seconds
+ALARM pid=14280: 90 seconds
+ALARM pid=14280: 100 seconds # basically the program is tuck here. When kill -ALRM 14279 from another terminal, now parent process runs
+ALARM pid=14279: 10 seconds
+ALARM pid=14279: 20 seconds
+ALARM pid=14279: 30 seconds
+ALARM pid=14279: 40 seconds
+ALARM pid=14279: 50 seconds
+ALARM pid=14279: 60 seconds
+ALARM pid=14279: 70 seconds
+ALARM pid=14279: 80 seconds
+ALARM pid=14279: 90 seconds
+ALARM pid=14279: 100 seconds
+```
+
 ### 25. Problem 5
+- Download the waitpid1.c file available in the resources of this lesson.
+  - a) Analyse the code of this program and execute it. Observe that inside the code of the children processes a timer is used to fix their execution time to a second.
+  - b) Modify the code in order to make the parent process to show a message describing the cause of death of the child through its standard output when exiting the waitpid (successfully finished or dead because it received a signal).
+```c
+#include <stdlib.h>
+#include <stdio.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <string.h>
+#include <signal.h>
+#include <unistd.h>
+void
+error_and_exit (char *msg, int exit_status)
+{
+  perror (msg);
+  exit (exit_status);
+}
+void
+treat_alarm (int s)
+{
+
+}
+int
+main (int argc, char *argv[])
+{
+  int pid, res;
+  char buff[256];
+  int counter = 0;
+  int children = 0;
+  struct sigaction sa;
+  sigset_t mask;
+  /* We avoid receiving SIGALRM before the sigsuspend */
+  sigemptyset (&mask);
+  sigaddset (&mask, SIGALRM);
+  sigprocmask (SIG_BLOCK, &mask, NULL);
+  for (children = 0; children < 10; children++)
+    {
+      sprintf (buff, "Creating child number %d\n", children);
+      write (1, buff, strlen (buff));
+      pid = fork ();
+      if (pid == 0)            
+        {
+          /* Code of the Child */
+          sa.sa_handler = &treat_alarm;
+          sa.sa_flags = SA_RESTART;
+          sigfillset (&sa.sa_mask);
+          if (sigaction (SIGALRM, &sa, NULL) < 0)
+            error_and_exit ("sigaction", 1);          
+          sprintf (buff, "Hi, I am %d\n", getpid ());
+          write (1, buff, strlen (buff));
+          alarm (1);
+          sigfillset (&mask); // Mask of blocked signals
+          sigdelset (&mask, SIGALRM);
+          sigdelset (&mask, SIGINT);
+          sigsuspend (&mask);
+          /* Terminates its execution */
+          exit (0);
+        }
+      else if (pid < 0)
+        {
+          /* An error has been produced */
+          error_and_exit ("Error in the fork", 1);
+        }
+    }
+  /* We wait the children to terminate */
+  /* Only Parent executes the following code */
+  while (children > 0)
+    {
+      pid = waitpid (-1, &res, 0);
+      sprintf (buff, "Terminates the process %d\n", pid);
+      write (1, buff, strlen (buff));
+      children--;
+      counter++;
+    }
+  sprintf (buff, "Value of the counter %d\n", counter);
+  write (1, buff, strlen (buff));
+  return 0;
+}
+```
+- Demo:
+```bash
+$ ./prob5.exe 
+Creating child number 0
+Creating child number 1
+Creating child number 2
+Hi, I am 10333
+Creating child number 3
+Hi, I am 10334
+Creating child number 4
+Hi, I am 10335
+Hi, I am 10336
+Creating child number 5
+Creating child number 6
+Hi, I am 10337
+Hi, I am 10338
+Creating child number 7
+Hi, I am 10339
+Creating child number 8
+Creating child number 9
+Hi, I am 10340
+Hi, I am 10341
+Hi, I am 10342
+Terminates the process 10333
+Terminates the process 10334
+Terminates the process 10335
+Terminates the process 10336
+Terminates the process 10337
+Terminates the process 10338
+Terminates the process 10339
+Terminates the process 10340
+Terminates the process 10341
+Terminates the process 10342
+Value of the counter 10
+```
+- The modified code:
+```c
+#include <stdlib.h>
+#include <stdio.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <string.h>
+#include <signal.h>
+#include <unistd.h>
+void
+error_and_exit (char *msg, int exit_status)
+{
+  perror (msg);
+  exit (exit_status);
+}
+void
+treat_alarm (int s)
+{
+}
+int
+main (int argc, char *argv[])
+{
+  int pid, res;
+  char buff[256];
+  int counter = 0;
+  int children = 0;
+  struct sigaction sa;
+  sigset_t mask;
+  /* We avoid receiving SIGALRM before the sigsuspend */
+  sigemptyset (&mask);
+  sigaddset (&mask, SIGALRM);
+  sigprocmask (SIG_BLOCK, &mask, NULL);
+  for (children = 0; children < 10; children++)
+    {
+      sprintf (buff, "Creating child number %d\n", children);
+      write (1, buff, strlen (buff));
+
+      pid = fork ();
+      if (pid == 0)            
+        {
+          /* Code of the Child */
+          sa.sa_handler = &treat_alarm;
+          sa.sa_flags = SA_RESTART;
+          sigfillset (&sa.sa_mask);
+          if (sigaction (SIGALRM, &sa, NULL) < 0)
+            error_and_exit ("sigaction", 1);          
+          sprintf (buff, "Hi, I am %d\n", getpid ());
+          write (1, buff, strlen (buff));
+          alarm (10); // You can set this to be longer to test sending signals to the children
+          sigfillset (&mask); // Mask of blocked signals
+          sigdelset (&mask, SIGALRM);
+          sigdelset (&mask, SIGINT);
+          sigsuspend (&mask);
+
+          /* Terminates its execution */
+          exit (0); -> 0 is captured by WEXITSTATUS() below
+        }
+      else if (pid < 0)
+        {
+          /* An error has been produced */
+          error_and_exit ("Error in the fork", 1);
+        }
+    }
+  /* We wait the children to terminate */
+  /* Only Parent executes the following code */
+  while (children > 0)
+    {
+      pid = waitpid (-1, &res, 0);      
+      if (WIFEXITED(res)) {
+        sprintf(buff,"Child process %d exited normally with status %d\n",pid,WEXITSTATUS(res));
+        write(1,buff,strlen(buff));
+      }
+      else if (WIFSIGNALED(res)) {
+        sprintf(buff,"Child process %d terminated by signal %d\n",
+            pid,WTERMSIG(res));
+        write(1,buff,strlen(buff));
+      }
+      children--;
+      counter++;
+    }
+  sprintf (buff, "Value of the counter %d\n", counter);
+  write (1, buff, strlen (buff));
+  return 0;
+}
+```
+- Demo:
+```bash
+$ ./prob5_2.exe
+Creating child number 0
+Creating child number 1
+Hi, I am 14383
+Creating child number 2
+Creating child number 3
+Hi, I am 14384
+Creating child number 4
+Hi, I am 14385
+Creating child number 5
+Hi, I am 14386
+Hi, I am 14387
+Creating child number 6
+Creating child number 7
+Hi, I am 14388
+Creating child number 8
+Hi, I am 14389
+Creating child number 9
+Hi, I am 14390
+Hi, I am 14391
+Hi, I am 14392
+Child process 14390 terminated by signal 9 # from other terminal, kill -9 14390 is sent. If kill -INT 14390 then terminated by signal 2
+Child process 14383 exited normally with status 0
+Child process 14384 exited normally with status 0
+Child process 14385 exited normally with status 0
+Child process 14386 exited normally with status 0
+Child process 14387 exited normally with status 0
+Child process 14388 exited normally with status 0
+Child process 14389 exited normally with status 0
+Child process 14391 exited normally with status 0
+Child process 14392 exited normally with status 0
+Value of the counter 10
+```
+
 ### 26. Problem 6
+- Download the alarm2.c file available in the resources of this lesson.
+- Reprogram the SIGUSR1 signal and associate it to the same function as the alarm. Modify the function “function_alarm” in such a way that it updates the seconds in the case a SIGALRM signal arrives and writes a message in case a SIGUSR1 arrives. You should also modify the signal mask that is passed to the sigsuspend call. Check that the function works sending SIGUSR1 signals through the terminal using the command kill
+```c
+#include <unistd.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <signal.h>
+#include <string.h>
+void
+error_and_exit (char *msg, int exit_status)
+{
+  perror (msg);
+  exit (exit_status);
+}
+/* THIS VARIABLE IS ACCESSED FROM THE TREATMENT FUNCTION TO THE SIGNAL AND FROM THE MAIN */
+int seconds = 0;
+/* SIGALRM SIGNAL TREATMENT FUNCTION */
+void
+function_alarm (int s)
+{
+  char buff[256];
+  if (s == SIGALRM)  {// SIGALRM
+   seconds = seconds + 10;
+   sprintf (buff, "ALARM pid=%d: %d seconds\n", getpid (),  seconds);
+   write (1, buff, strlen (buff));
+  } else if (s == SIGUSR1 ) { // SIGUSR1
+    sprintf (buff, "SIGUSR1 pid=%d: %d seconds\n", getpid (),  seconds);
+   write (1, buff, strlen (buff));
+  }
+}
+int
+main (int argc, char *argv[])
+{
+  struct sigaction sa;
+  sigset_t mask;
+  sigemptyset (&mask);
+  sigaddset (&mask, SIGALRM);
+  sigadd(&mask, SIGUSR1);
+  sigprocmask (SIG_BLOCK, &mask, NULL);
+  /* WE REPROGRAM THE SIGALRM SIGNAL */
+  sa.sa_handler = &function_alarm;
+  sa.sa_flags = SA_RESTART;
+  sigfillset (&sa.sa_mask);
+  if (sigaction (SIGALRM, &sa, NULL) < 0 || sigaction (SIGUSR1, &sa, NULL) < 0)
+    error_and_exit ("sigaction", 1);
+  while (seconds < 100)
+    {
+      alarm(10);
+      /* We block ourselves waiting for an event to arrive */
+      sigfillset (&mask);
+      sigdelset (&mask, SIGALRM);
+      sigdelset (&mask, SIGINT); 
+      sigdelset (&mask, SIGUSR1); 
+      sigsuspend (&mask);
+    }
+  exit (1);
+}
+```
+- Demo:
+```bash
+$ ./prob6_2.exe 
+ALARM pid=18822: 10 seconds
+ALARM pid=18822: 20 seconds
+ALARM pid=18822: 30 seconds
+SIGUSR1 pid=18822: 30 seconds # in another terminal, kill -SIGUSR1 18822
+ALARM pid=18822: 40 seconds
+ALARM pid=18822: 50 seconds
+```
+
 ### 27. Problem 7
+- Download the alarm3.c file available in the resources of this lesson.
+  - a) Modify the code in such a way that the reprogramming of the SIGALRM signal (signal system call) is only done by the child. Observe how before this modification, both the parent and the child (through inheritance) had the SIGALRM captured. After the change, the modification of the child is private, thus the parent has the by default action associated to the SIGALRM. What happens to the parent now when the SIGALRM event arrives?
+  - b) Modify the code in such a way that after programming the timer the child process mutates to execute another program. This program has to last more than 10 seconds in order to receive the SIGALRM signal before finishing (for example, you can implement a program that only executes an infinite loop). Observe how when mutating the SIGALRM associated action is placed by default, since the signal table is reset. What happens with the signal treatment table if we do an execlp (and change the code)? Does the reprogramming of signals hold? Is it placed by default?
+```c
+#include <unistd.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <signal.h>
+#include <string.h>
+void
+error_and_exit (char *msg, int exit_status)
+{
+  perror (msg);
+  exit (exit_status);
+}
+int seconds = 0;
+void
+function_alarm (int signal)
+{
+  char buff[256];
+  seconds = seconds + 10;
+  sprintf (buff, "ALARM pid=%d: %d seconds\n",getpid(), seconds);
+  write (1, buff, strlen (buff));
+}
+int
+main (int argc, char *argv[])
+{
+  struct sigaction sa;
+  sigset_t mask;
+  int ret;
+  /* WE PREVENT THE SIGALRM FROM ARRIVING OUTSIDE THE SIGSUSPEND */
+  sigemptyset (&mask);
+  sigaddset (&mask, SIGALRM);
+  sigprocmask (SIG_BLOCK, &mask, NULL);
+  if ((ret = fork ()) < 0)
+    error_and_exit ("fork", 1);
+  
+  if (ret == 0) { /* CHILD PROCESS */
+    /* WE REPROGRAM THE SIGALRM SIGNAL */
+    sa.sa_handler = &function_alarm;
+    sa.sa_flags = SA_RESTART;
+    sigfillset (&sa.sa_mask);
+    
+    if (sigaction (SIGALRM, &sa, NULL) < 0)
+      error_and_exit ("sigaction", 1);
+  }  
+  while (seconds < 200)
+    {
+      alarm (10);
+      if (ret == 0) execlp("sleep", "sleep", "15", (char*)0);
+      sigfillset (&mask);
+      sigdelset (&mask, SIGALRM);
+      sigdelset (&mask, SIGINT);  // CTRL C
+      sigsuspend (&mask);
+    }
+  exit (1);
+}
+```
+
 ### 28. Problem 8
+- Download the waitpid1.c file available in the resources of this lesson
+- Create a copy of this program called example_signal.c and modify it so that the parent process reprograms the SIGCHLD treatment. The treatment of SIGCHLD should execute the waitpid function without blocking the parent process, enabling the parent to monitor if any child process has ended and continue with its normal execution. Recall that, in this case, an active wait must be added to the parent process so that it does not terminate prematurely. However, this option is usually used when the parent has other tasks to perform. To determine if there are any child processes still running, a global variable can be utilized
+- waitpid1.c
+```c
+#include <stdlib.h>
+#include <stdio.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <string.h>
+#include <signal.h>
+#include <unistd.h>
+void
+error_and_exit (char *msg, int exit_status)
+{
+  perror (msg);
+  exit (exit_status);
+}
+void
+treat_alarm (int s)
+{
+}
+int
+main (int argc, char *argv[])
+{
+  int pid, res;
+  char buff[256];
+  int counter = 0;
+  int children = 0;
+  struct sigaction sa;
+  sigset_t mask;
+  /* We avoid receiving SIGALRM before the sigsuspend */
+  sigemptyset (&mask);
+  sigaddset (&mask, SIGALRM);
+  sigprocmask (SIG_BLOCK, &mask, NULL);
+  for (children = 0; children < 10; children++)
+    {
+      sprintf (buff, "Creating child number %d\n", children);
+      write (1, buff, strlen (buff));
+      pid = fork ();
+      if (pid == 0)            
+        {
+          /* Code of the Child */
+          sa.sa_handler = &treat_alarm;
+          sa.sa_flags = SA_RESTART;
+          sigfillset (&sa.sa_mask);
+          if (sigaction (SIGALRM, &sa, NULL) < 0)
+            error_and_exit ("sigaction", 1);          
+          sprintf (buff, "Hi, I am %d\n", getpid ());
+          write (1, buff, strlen (buff));
+          alarm (1);
+          sigfillset (&mask); // Mask of blocked signals
+          sigdelset (&mask, SIGALRM);
+          sigdelset (&mask, SIGINT); // CTRL C
+          sigsuspend (&mask);
+          /* Terminates its execution */
+          exit (0);
+        }
+      else if (pid < 0)
+        {
+          /* An error has been produced */
+          error_and_exit ("Error in the fork", 1);
+        }
+    }
+  /* We wait the children to terminate */
+  /* Only Parent executes the following code */
+  while (children > 0)
+    {
+      pid = waitpid (-1, &res, 0);
+      sprintf (buff, "Terminates the process %d\n", pid);
+      write (1, buff, strlen (buff));
+      children--;
+      counter++;
+    }
+  sprintf (buff, "Value of the counter %d\n", counter);
+  write (1, buff, strlen (buff));
+  return 0;
+}
+```
+- example_signal.c
+```c
+#include <stdlib.h>
+#include <stdio.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <string.h>
+#include <signal.h>
+#include <unistd.h>
+int counter = 0;
+int children = 0;
+void
+error_and_exit (char *msg, int exit_status)
+{
+  perror (msg);
+  exit (exit_status);
+}
+void
+treat_alarm (int s) // handler of child
+{
+}
+/* TREATMENT OF SIGCHLD */
+void treat_death_child (int s) { // handler of parent
+  int pid,res;
+  char buff[256];
+  pid = waitpid(-1,&res,WNOHANG);
+  sprintf(buff,"SIGCHLD treament\n");
+  write(1,buff,strlen(buff));  
+  while (pid > 0) {    
+    sprintf(buff,"Terminates the process %d\n",pid);
+    write(1,buff,strlen(buff));
+    children--;
+    counter++;
+    pid = waitpid(-1,&res,WNOHANG);
+  }
+}
+int
+main (int argc, char *argv[])
+{
+  int pid, res;
+  char buff[256];
+  struct sigaction sa;
+  sigset_t mask;
+  /* We avoid receiving SIGALRM before the sigsuspend */
+  /* Also we avoid receiving SIGCHLD */
+  sigemptyset (&mask);
+  sigaddset (&mask, SIGALRM);
+  sigaddset (&mask, SIGCHLD);
+  sigprocmask (SIG_BLOCK, &mask, NULL);  
+  sa.sa_handler = &treat_death_child;
+  sa.sa_flags = SA_RESTART;
+  sigfillset(&sa.sa_mask);  
+  if(sigaction(SIGCHLD,&sa,NULL) < 0) error_and_exit("sigaction",1);  
+  for (children = 0; children < 10; children++)
+    {
+      sprintf (buff, "Creating child number %d\n", children);
+      write (1, buff, strlen (buff));
+      pid = fork ();
+      if (pid == 0)            
+        {
+          /* Code of the Child */
+          sa.sa_handler = &treat_alarm;
+          sa.sa_flags = SA_RESTART;
+          sigfillset (&sa.sa_mask);
+          if (sigaction (SIGALRM, &sa, NULL) < 0)
+            error_and_exit ("sigaction", 1);          
+          sprintf (buff, "Hi, I am %d\n", getpid ());
+          write (1, buff, strlen (buff));
+          alarm (1);
+          sigfillset (&mask); // Mask of blocked signals
+          sigdelset (&mask, SIGALRM);
+          sigdelset (&mask, SIGINT); // CTRL C
+          sigsuspend (&mask);
+          /* Terminates its execution */
+          exit (0);
+        }
+      else if (pid < 0)
+        {
+          /* An error has been produced */
+          error_and_exit ("Error in the fork", 1);
+        }        
+        /* PARENT CODE */
+        else {
+          sigfillset(&sa.sa_mask);
+          sigdelset(&mask,SIGCHLD);  // Unblocking SIGCHLD                  
+        }
+    }
+  /* We wait the children to terminate */
+  /* Only Parent executes the following code */
+  while (children > 0)
+    {
+      sigsuspend(&mask);
+    }
+  sprintf (buff, "Value of the counter %d\n", counter);
+  write (1, buff, strlen (buff));
+  return 0;
+}
+```
+- In C on POSIX systems, when a child process terminates, the kernel normally sends SIGCHLD to its parent; the parent can call wait() or waitpid() to collect the child’s exit status and prevent a zombie process.
+
 ### 29. Problem 9
+- Create a copy of example_signal.c called example_signal2.c
+- Modify this program so that the parent process, after all children processes have been created, sends to all of them a SIGUSR1 signal (whose default action is to finish the process). In addition, after calling the waitpid system call, the parent will show the PID of the child together with the reason why this process has finished (WIFEXITED, WEXITSTATUS, WIFSIGNALED, WTERMSIG macros). What exit code is shown by each child process?
+```c
+#include <stdlib.h>
+#include <stdio.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <string.h>
+#include <signal.h>
+#include <unistd.h>
+int counter = 0;
+int children = 0;
+int pids[10];
+void
+error_and_exit (char *msg, int exit_status)
+{
+  perror (msg);
+  exit (exit_status);
+}
+void
+treat_alarm (int s)
+{
+}
+/* TREATMENT OF SIGCHLD */
+void treat_death_child (int s) {
+  int pid,res;
+  char buff[256];
+  pid = waitpid(-1,&res,WNOHANG);
+  sprintf(buff,"SIGCHLD treament\n");
+  write(1,buff,strlen(buff));  
+  while (pid > 0) {    
+    if (WIFEXITED(res)) {
+      sprintf(buff,"Terminates the process %d with exitcode %d\n",pid,WEXITSTATUS(res));
+      write(1,buff,strlen(buff));
+    }
+    else {
+      if (WTERMSIG(res) == SIGUSR1) {
+        sprintf(buff,"Terminates the process %d by the signal USR1\n",pid);
+      }
+      else {
+        sprintf(buff,"Terminates the process %d by the signal %d\n",pid,WTERMSIG(res));
+      }
+      write(1,buff,strlen(buff));
+    }    
+    children--;
+    counter++;    
+    pid = waitpid(-1,&res,WNOHANG);
+   
+  }
+}
+int
+main (int argc, char *argv[])
+{
+  int pid, res;
+  char buff[256];
+  struct sigaction sa;
+  sigset_t mask;
+  /* We avoid receiving SIGALRM before the sigsuspend */
+  /* Also we avoid receiving SIGCHLD */
+  sigemptyset (&mask);
+  sigaddset (&mask, SIGALRM);
+  sigaddset (&mask, SIGCHLD);
+  sigprocmask (SIG_BLOCK, &mask, NULL);  
+  sa.sa_handler = &treat_death_child;
+  sa.sa_flags = SA_RESTART;
+  sigfillset(&sa.sa_mask);
+  if(sigaction(SIGCHLD,&sa,NULL) < 0) error_and_exit("sigaction",1);
+  for (children = 0; children < 10; children++)
+    {
+      sprintf (buff, "Creating child number %d\n", children);
+      write (1, buff, strlen (buff));
+      pid = fork ();
+      if (pid == 0)            
+        {
+          /* Code of the Child */
+          sa.sa_handler = &treat_alarm;
+          sa.sa_flags = SA_RESTART;
+          sigfillset (&sa.sa_mask);
+          if (sigaction (SIGALRM, &sa, NULL) < 0)
+            error_and_exit ("sigaction", 1);          
+          sprintf (buff, "Hi, I am %d\n", getpid ());
+          write (1, buff, strlen (buff));
+          alarm (1);
+          sigfillset (&mask); // Mask of blocked signals
+          sigdelset (&mask, SIGALRM);
+          sigdelset (&mask, SIGINT); // CTRL C
+          sigsuspend (&mask);
+          /* Terminates its execution */
+          exit (0);
+        }
+      else if (pid < 0)
+        {
+          /* An error has been produced */
+          error_and_exit ("Error in the fork", 1);
+        }        
+        /* PARENT CODE */
+        else {          
+          pids[children] = pid;
+          sigfillset(&sa.sa_mask);
+          sigdelset(&mask,SIGCHLD);  // Unblocking SIGCHLD                  
+        }
+    }    
+    /* SEND SIGUSR1 SIGNAL TO THE CHILDREN */    
+    for (int i = 0; i < 10; ++i) {
+      kill(pids[i],SIGUSR1);
+    }
+  /* We wait the children to terminate */
+  /* Only Parent executes the following code */
+  while (children > 0)
+    {
+      sigsuspend(&mask);
+    }
+  sprintf (buff, "Value of the counter %d\n", counter);
+  write (1, buff, strlen (buff));
+  return 0;
+}
+```
+
 ### 30. Problem 10
+- Make a program, called events.c, that executes an infinite loop and that has a global variable to store the time that a program has been executing (in seconds). This variable is managed through signals in the following way:
+  - Each second it is incremented
+  - If the process receives a SIGUSR1 the variable is set to 0
+  - If the process receives a SIGUSR2 it will write on screen the current value of the counter
+```c
+#include <unistd.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <signal.h>
+#include <string.h>
+int seconds = 0;
+void error_and_exit(char *msg, int exit_status) {
+    perror(msg);
+    exit(exit_status);
+}
+void own_treatment (int s) {
+    char buff[256];
+    if (s == SIGALRM) { ++seconds; }
+   
+    else if (s == SIGUSR1) {
+        seconds = 0;
+        sprintf(buff,"SIGUSR1, Restart: 0 seconds\n");
+        write(1,buff,strlen(buff));
+    }
+    else if (s == SIGUSR2) {
+        sprintf(buff, "Counter: %d seconds\n",seconds);
+        write(1,buff,strlen(buff));
+    }
+}
+int main() {    
+    struct sigaction sa;
+    sigset_t mask;    
+    /* AVOID RECEIVING THE SIGALRM, SIGUSR1, SIGUSR2 before sigsuspend */
+    sigemptyset(&mask);
+    sigaddset(&mask,SIGALRM);
+    sigaddset(&mask,SIGUSR1);
+    sigaddset(&mask,SIGUSR2);
+    sigprocmask(SIG_BLOCK,&mask,NULL);    
+    /* REPROGRAM THE 3 SIGNALS */    
+    sa.sa_handler = &own_treatment;
+    sa.sa_flags = SA_RESTART;
+    sigfillset(&sa.sa_mask);    
+    if (sigaction(SIGALRM,&sa,NULL) < 0) {
+        error_and_exit("sigaction",1);
+    }
+    if (sigaction(SIGUSR1,&sa,NULL) < 0) {
+        error_and_exit("sigaction",1);
+    }
+    if (sigaction(SIGUSR2,&sa,NULL) < 0) {
+        error_and_exit("sigaction",1);
+    }    
+    while (1) {
+        alarm(1); /* Set timer to send SIGALRM in 1 second */
+        sigfillset(&mask); /* All signals blocked */
+        sigdelset(&mask,SIGALRM);
+        sigdelset(&mask,SIGUSR1);
+        sigdelset(&mask,SIGUSR2);
+        sigdelset(&mask,SIGINT); /* CTRL C */
+        sigsuspend(&mask);
+    }    
+    exit(1);
+}
+```
+- Demo:
+```bash
+$ ./prob10.exe 
+SIGUSR1, Restart: 0 seconds
+Counter: 1 seconds
+Counter: 7 seconds
+Counter: 18 seconds
+Counter: 23 seconds # kill -SIGUSR2 6778
+Counter: 23 seconds # kill -SIGUSR2 6778 then # kill -SIGALRM 6778
+Counter: 25 seconds # kill -SIGUSR2 6778
+SIGUSR1, Restart: 0 seconds # kill -SIGUSR1 6778
+^C # ctrl+c terminates the program
+```
+
 ### 31. Problem 11
+- The reprogramming of a signal in Linux is maintained through all the lifespan of a process. For this reason, sometimes, it’s necessary to force the by default behaviour of the signals in the case that we are not interested in processing more events. 
+- Create a copy of events.c with the name events2.c. Modify the code in events2.c in such a way that the second time it receives the SIGUSR1 signal it executes the default behaviour of that signal. HINT: use SA_RESETHAND.
+  - When the first SIGUSR1 comes, print some message
+  - When the second SIGUSR1 comes, print a different message (default message using SIG_DFL)
+    - How to change the signal handler after the first signal is accepted?
+  - SIG_DFL: a macro defined in <signal.h>    
+    - SIGINT/SIGTERM: terminates the process
+    - SIGSEGV/SIGABRT: terminates with a core dump
+    - SIGCHLD: ignores the signal
+    - SIGSTOP/SIGCONT: stops or continues the process
+    - SIGUSR1/SIGUSR2: terminates the process like SIGINT
+```c
+#include <unistd.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <signal.h>
+#include <string.h>
+int seconds = 0;
+int usr1_count = 0;
+void error_and_exit(char *msg, int exit_status) {
+    perror(msg);
+    exit(exit_status);
+}
+void own_treatment (int s) {
+    char buff[256];
+    if (s == SIGALRM) { ++seconds; }    
+    else if (s == SIGUSR1) {        
+        if (usr1_count == 0) { // First time we receive SIGUSR1
+        seconds = 0;
+        sprintf(buff,"SIGUSR1, Restart: 0 seconds\n");
+        write(1,buff,strlen(buff));
+        struct sigaction sa;
+        sa.sa_handler = SIG_DFL;
+        sa.sa_flags = SA_RESETHAND;
+        sigaction(SIGUSR1,&sa,NULL);
+        }
+        ++usr1_count;       
+    }
+    else if (s == SIGUSR2) {
+        sprintf(buff, "Counter: %d seconds\n",seconds);
+        write(1,buff,strlen(buff));
+    }
+}
+int main() {    
+    struct sigaction sa;
+    sigset_t mask;    
+    /* AVOID RECEIVING THE SIGALRM, SIGUSR1, SIGUSR2 before sigsuspend */
+    sigemptyset(&mask);
+    sigaddset(&mask,SIGALRM);
+    sigaddset(&mask,SIGUSR1);
+    sigaddset(&mask,SIGUSR2);
+    sigprocmask(SIG_BLOCK,&mask,NULL);    
+    /* REPROGRAM THE 3 SIGNALS */    
+    sa.sa_handler = &own_treatment;
+    sa.sa_flags = SA_RESTART;
+    sigfillset(&sa.sa_mask);    
+    if (sigaction(SIGALRM,&sa,NULL) < 0) {
+        error_and_exit("sigaction",1);
+    }
+    if (sigaction(SIGUSR1,&sa,NULL) < 0) {
+        error_and_exit("sigaction",1);
+    }
+    if (sigaction(SIGUSR2,&sa,NULL) < 0) {
+        error_and_exit("sigaction",1);
+    }    
+    while (1) {
+        alarm(1); /* Set timer to send SIGALRM in 1 second */
+        sigfillset(&mask); /* All signals blocked */
+        sigdelset(&mask,SIGALRM);
+        sigdelset(&mask,SIGUSR1);
+        sigdelset(&mask,SIGUSR2);
+        sigdelset(&mask,SIGINT); /* CTRL C */
+        sigsuspend(&mask);
+    }    
+    exit(1);        
+}
+```
+- Demo:
+```bash
+$ ./prob11.exe 
+SIGUSR1, Restart: 0 seconds # kill -SIGUSR1 10999
+Counter: 5 seconds          # kill -SIGUSR2 10999
+User defined signal 1       # kill -SIGUSR1 10999
+```
+
 ### 32. Problem 12
+- Execute the program lost_signal passing 1 as a parameter. Write down the result that you got. Next, execute again the program with the parameter 0. Write down again the result that you got. Explain what causes the result in the executions of lost_signal with 1 as a parameter and 0 as a parameter.
+- Modify the lost_signal program (call it lost_signal2.c) in such a way that, before the wait, provisionally blocks the reception of the signal using the sigprocmask system call, so that the signal cannot be lost. Recall unblocking the signal after the wait
+```c
+#include <signal.h>
+#include <unistd.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/wait.h>
+void error_and_exit(char *msg,int exit_status) {
+    perror(msg);
+    exit(exit_status);
+}
+void treat_sigusr1(int s) {
+    char buf[80];
+    sprintf(buf, "Child: SIGUSR1 received \n");
+    write(1, buf,strlen(buf));
+}
+void treat_sigalrm(int s) {
+    char buf[80];
+    sprintf(buf, "Parent: I'm going to send SIGUSR1 \n");
+    write(1, buf,strlen(buf));
+}
+int main(int argc, char *argv[]) {
+    int i,pid_h;
+    char buf [80];
+    int delay;
+    struct sigaction sa, sa2;
+    sigset_t mask;    
+    if (argc !=2) {
+	sprintf(buf, "Usage: %s delayParent \n delayParent: 0|1\n",argv[0]);
+	write(2,buf,strlen(buf));
+	exit(1);
+    }
+    /* AVOID RECEIVING SIGUSR1 SIGNAL OUTSIDE THE SIGSUSPEND */
+    sigemptyset(&mask);
+    sigaddset(&mask,SIGUSR1);
+    sigprocmask(SIG_BLOCK,&mask,NULL);    
+    delay = atoi(argv[1]);
+    //signal (SIGUSR1, treat_sigusr1);
+    sa.sa_handler = &treat_sigusr1;
+    sa.sa_flags = SA_RESTART;
+    sigfillset(&sa.sa_mask);
+    if (sigaction(SIGUSR1, &sa, NULL) < 0) error_and_exit("sigaction", 1);
+    //signal (SIGALRM, treat_sigalrm);
+    sa2.sa_handler = &treat_sigalrm;
+    sa2.sa_flags = SA_RESTART;
+    sigfillset(&sa2.sa_mask);
+    if (sigaction(SIGALRM, &sa2, NULL) < 0) error_and_exit("sigaction", 1);
+    pid_h = fork ();
+    if (pid_h == 0) { // CHILD CODE
+	sprintf(buf, "Child entering the pause\n");
+	write(1,buf,strlen(buf));	
+	sigfillset(&mask);
+    sigdelset(&mask, SIGUSR1);
+    sigdelset(&mask, SIGINT);  // CTRL C
+    sigsuspend(&mask); 
+	sprintf(buf, "Child leaves the pause\n");
+	write(1,buf,strlen(buf));
+    }    
+    else if (pid_h < 0) error_and_exit("fork",1);    
+    else {              // PARENT CODE
+		if (delay) {
+			alarm(5);    // Set timer in 5 seconds to send SIGALRM			
+			sigfillset(&mask);
+          	sigdelset(&mask, SIGALRM);   // We are able to treat SIGALRM
+        	sigdelset(&mask, SIGINT);    // We are able to treat SIGINT
+        	sigsuspend(&mask);
+		}
+		sprintf(buf, "Parent sends SIGUSR1 signal\n");
+		write(1,buf,strlen(buf));
+		if (kill (pid_h, SIGUSR1) < 0) error_and_exit("kill", 1);
+		waitpid(-1, NULL, 0);
+		sprintf(buf, "Parent leaves waitpid\n");
+		write(1,buf,strlen(buf));
+    } 
+}
+```
+- Demo:
+```bash
+$ ./prob12.exe 0
+Parent sends SIGUSR1 signal
+Child entering the pause
+Child: SIGUSR1 received 
+Child leaves the pause
+Parent leaves waitpid
+$ ./prob12.exe 1
+Child entering the pause
+Parent: I'm going to send SIGUSR1 
+Parent sends SIGUSR1 signal
+Child: SIGUSR1 received 
+Child leaves the pause
+Parent leaves waitpid
+```
+
+### How to use SIGNAL in scientific computing?
+- Declare a global variable as a volatile to avoid optimization
+- Declare a sigaction object with a handler, adjusting the gobal variable
+- When a condition is triggered (i.e, writing snapshot every 10 time steps), send the corresponding signal
+  - The signal handler will update the global variable
+  - In the loop, the updated global variable will activat write functions
+  - In the following codes, the raise() is called in the main function but in actual applications it might be called in other functions
+- C code (from Gemini)
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <signal.h>
+#include <unistd.h>
+// Global flag: volatile prevents compiler optimization; 
+// sig_atomic_t guarantees atomic read/write during interrupts.
+volatile sig_atomic_t print_requested = 0;
+// Signal handler: keep it minimal and async-signal-safe
+void handle_sigusr1(int sig) {
+    (void)sig; // Suppress unused parameter warning
+    print_requested = 1;
+}
+int main(void) {
+    // 1. Set up the signal handler using sigaction (safer than signal())
+    struct sigaction sa;
+    sa.sa_handler = handle_sigusr1;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESTART; // Restart interrupted system calls if any
+    if (sigaction(SIGUSR1, &sa, NULL) == -1) {
+        perror("sigaction");
+        return EXIT_FAILURE;
+    }
+    int total_steps = 100;
+    // 2. Main Molecular Dynamics time-stepping loop
+    for (int step = 0; step < total_steps; step++) {        
+        // --- Perform MD integration (Verlet, force calculation, etc.) ---
+        usleep(100000); // consuming 0.1sec for doing something
+        if (step%10 == 0) raise(SIGUSR1); // print every 10 steps
+        // 3. Check the flag at a safe point in the time step
+        if (print_requested) {
+            print_requested = 0; // Reset flag immediately
+            printf("SIGNAL triggered writing Step: %d \n", step);
+            fflush(stdout); // Ensure output appears immediately in logs/pipes
+        }
+    }
+    printf("Simulation complete.\n");
+    return EXIT_SUCCESS;
+}
+```
+- C++ version:
+```cpp
+#include <iostream>
+#include <csignal>
+#include <unistd.h>
+
+// Global flag: volatile prevents compiler optimization; 
+// sig_atomic_t guarantees atomic read/write during interrupts.
+volatile std::sig_atomic_t print_requested = 0;
+// Signal handler: keep it minimal and async-signal-safe
+void handle_sigusr1(int sig) {
+    (void)sig; // Suppress unused parameter warning
+    print_requested = 1;
+}
+int main() {
+    if (std::signal(SIGUSR1, handle_sigusr1) == SIG_ERR) {
+      std::perror("std::signal");
+      return EXIT_FAILURE;
+    }    
+    int total_steps = 100;
+    // 2. Main Molecular Dynamics time-stepping loop
+    for (int step = 0; step < total_steps; step++) {        
+        // --- Perform MD integration (Verlet, force calculation, etc.) ---
+        usleep(100000); // consuming 0.1sec for doing something
+        if (step%10 == 0) std::raise(SIGUSR1); // print every 10 steps
+        // 3. Check the flag at a safe point in the time step
+        if (print_requested) {
+            print_requested = 0; // Reset flag immediately
+            std::cout << "SIGNAL triggered writing Step: " << step << std::endl;
+        }
+    }
+    std::cout << "Simulation complete.\n" ;
+    return EXIT_SUCCESS;
+}
+```
+- In C++, you can create your own signal using observer & callback patterns
+  - Not really system signal
+- Why not just use global variables?
+  - No handling of SIGNAL. Just update the global variables
+  - Might be useful for debugging cases, overriding the existing loop
 
 ------------------------------------------------------------------
 
