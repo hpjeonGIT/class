@@ -1,4 +1,4 @@
-# Linux and X11
+# Basics of Linux and X11 operation
 - Summary and note for operating/architecting Linux and X11 over Linux workstation/cluster
   - Updated as of Sept 2026
 - X11 will be replaced with Wayland
@@ -219,7 +219,7 @@ flatpak list --app
   - xrdp vs gnome-remote-desktop
   - Mobaxterm doesn't support native wayland yet (Sept 2026)
 
-### What is Active Directory?
+## What is Active Directory?
 - Active directory
   - by logical components
       1. Forest
@@ -301,6 +301,59 @@ Addr Line File Flags
     - Edit old file, adding some comments or something
     - Overwriting with new will lose those comments in old
     - `patch old < patch_content` will update the differences, keeping the comments made above
+
+# Linux log/error message
+
+## Why there are so many different ways of logging?
+- Due to the history of OS development
+- Different layers of OS
+- journalctl vs dmesg vs rsyslog (or syslog) (from Gemini)
+
+Tool/system | Primary focus | Storage format
+-----------|---------------|----------------
+dmesg | HW, drivers, and early boot | In-memory kernel ring buffer
+syslog(rsyslog) | Traditional system & app logs | Text files at /var/log/
+journalctl | Modern, unified system & service logs | Indexed binary files
+
+## journalctl
+- journalctl is a part of systemd package
+  - Specified to log for systemd service
+  - May not need sudo access for read-only. start/stop/restart/enable/disable will need sudo
+- Service problem: `journalctl -u <SERVICE> -b`
+- Errors from current boot: `journalctl -b -p err`
+- Follow logs live: `journalctl -u <SERVICE> -f`
+- Kernel/hardware: `journalctl -k -b`
+
+## dmesg 
+- Needs sudo access mostly
+- Quick look at current kernel messages: `dmesg -T`
+
+## Traditional text logs
+- `less /var/log/messages`
+- `less /var/log/secure`
+- Search a text log: `grep -i error /var/log/messages`
+ 
+## SELinux/security auditing
+- `ausearch -m AVC -ts recent`
+
+## Potential scenario (from Gemini) - when OS crashes/hangs
+
+### Checking boot history and final moments
+1. List past boots: `journalctl --list-boots` to find the boot index right before the failure (often -1)
+2. Inspect the end of the failed boot: `journalctl -b -1 -n 100 --no-pager` A clean shutdown usually shows "systemd" stopping units; an abrupt cut-off points to a crash, power loss, or lockup
+3. Filter to errors in that boot: `journalctl -b -1 -p err --no-pager` or narrow to a time window with `--since` and `--until`
+4. Check a specific unit: `journalctl -b -1 -u <service-name>` (such as sshd or nginx)
+
+### Checking kernel, HW, and OOM evenets 
+1. View recent or error lines with timestamps: `dmesg -T | tail -50` or `dmesg -T --level=err,warn` (or `dmesg -T | grep -iE 'error|fail|oom'`)
+2. Look for specific failure patterns such as disk resets/IO erros: sda, sdb, nvme0, I/O error, "Out of Memory: Killed process"
+3. Kernel messages inside of journalctl: `journalctl -k -b -1` pulls kernel logs tied to that specific boot
+4. Watch out for two quirks: avoid `dmesg --clear` or with `--read-clear` and `dmesg -T` as they can affect evidences
+
+###  Checking plain-text syslog files 
+1. /var/log/syslog or /var/log/messages for general system and daemon messages
+2. /var/log/kern.log for kernel messages
+3. /var/log/auth.log for authentication and sudo events
 
 # Linux network
 
