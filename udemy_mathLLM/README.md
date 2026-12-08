@@ -370,13 +370,13 @@ Token type ids: [0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
 <img src="./step1_vit.png" height="250">
 
-<img src="./step2_vit.png" height="300">
+<img src="./step2_vit.png" height="400">
 
-<img src="./step3_vit.png" height="400">
+<img src="./step3_vit.png" height="500">
 
-<img src="./step4_vit.png" height="200">
+<img src="./step4_vit.png" height="300">
 
-<img src="./final_vit.png" height="300">
+<img src="./final_vit.png" height="400">
 
 - CLS as the aggregator (depth matters): [CLS] is the final aggregator passed to the MLP head. However, with one attetion layer you mainly see direct mixing (e.g., CLS with P1 and P2). After many layers (e.g., 12 in a classic ViT), P1 and P2 have already mixed with each other multiple times, so their vectors carry shared context. When [CLS] attends in deeper layers, it aggregates tokens that already include one another, so the [CLS] vector captures rich, global relationships across the whole image. Every Transformer layer has its own set of learnable parameters for the query, key, and value projectsion. So if you have 12 layers, you actually have 12 different sets of Query, Key, Value matrices. The output vector from one layer becomes the input to the next layer
 - How many layers and what changes across them?
@@ -428,35 +428,35 @@ Token type ids: [0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
 ### 40. SAM Manual Click Mode
 
-<img src="./part40_1.png" height="400">
+<img src="./part40_1.png" height="500">
 
-<img src="./part40_2.png" height="150">
+<img src="./part40_2.png" height="200">
 
 - Effect of the manual click: a manual click is present in $S$, both the auto-prompts and the manual click now carry information about where to look and what to prioritize
 
 ### 41. Vision Transformer Embeddings Inside SAM
 
-<img src="./part41_1.png" height="300">
+<img src="./part41_1.png" height="400">
 
-<img src="./part41_2.png" height="350">
+<img src="./part41_2.png" height="450">
 
-<img src="./part41_3.png" height="120">
+<img src="./part41_3.png" height="150">
 
 ### 42. Calculating Attention Score for Vision Transformers in SAM
 
-<img src="./part42_1.png" height="400">
+<img src="./part42_1.png" height="500">
 
-<img src="./part42_2.png" height="300">
+<img src="./part42_2.png" height="400">
 
 -  $A$ contains attention weights (probabilities) showing how much each patch attends to the others. The middle column of $A$ is almost 1 for every row, indicating that each query places (virtually) all its mass on the second key - each patch has learned that patch 2 dominates 
 
 - $O=AV$: multiplying attention weights ($A$) by value vectors $V$ to produce context-aware representations: $O=AV$ allows each patch to gain a whole image view:
 
-<img src="./part42_3.png" height="120">
+<img src="./part42_3.png" height="200">
 
 - Each row in $O$ represents what a patch "sees" - a summary of information gathered from all other patches - since every row of $A$ places all mass on column2, each patch's context is dominated by patch 2
 
-<img src="./part42_4.png" height="120">
+<img src="./part42_4.png" height="150">
 
 ### 43. How SAM is Trained
 - SAM has a ViT image encoder that turns the picture into embeddings (image tokens) and a prompt encoder that turns clicks oir auto-prompts into prompt tokens. In the decoder, the prompt tokens first do prompt self-attention to share context, then use two-way attention - prompt->image (queries over image keys/values) and image->prompt - to exchange information and lock onto regions. Finally, the decoder outputs a few low-resolution mask candidates plus an IoU score and upsamples the best one; with no clicks, auto-prompt simply samples many points and runs the same steps automatically
@@ -472,38 +472,38 @@ Token type ids: [0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
 ### 44. Calculating Prompt Self Attention for SAM
 
-<img src="./part44.png" height="300">
+<img src="./part44.png" height="400">
 
 ### 45. Prompt Image Cross Attention
 
-<img src="./part45_1.png" height="300">
+<img src="./part45_1.png" height="400">
 
-<img src="./part45_2.png" height="150">
+<img src="./part45_2.png" height="200">
 
-<img src="./part45_3.png" height="300">
+<img src="./part45_3.png" height="400">
 
 ### 46. Image to Prompt Cross Attention
 - Two way attention, reverse direction
 
-<img src="./part46.png" height="400">
+<img src="./part46.png" height="500">
 
 ### 47. Finishing SAM Example Part 1
 
-<img src="./part47_1.png" height="250">
+<img src="./part47_1.png" height="300">
 
-<img src="./part47_2.png" height="300">
+<img src="./part47_2.png" height="400">
 
-<img src="./part47_3.png" height="250">
+<img src="./part47_3.png" height="300">
 
-<img src="./part47_4.png" height="500">
+<img src="./part47_4.png" height="600">
 
 ### 48. Finishing SAM Example Part 2
 
-<img src="./part48_1.png" height="200">
+<img src="./part48_1.png" height="300">
 
-<img src="./part48_2.png" height="300">
+<img src="./part48_2.png" height="500">
 
-<img src="./part48_3.png" height="27">
+<img src="./part48_3.png" height="40">
 
 ### 49. Finishing
 
@@ -549,36 +549,111 @@ Token type ids: [0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 ### 62. Visualizing the Loss Function + Gradients
 
 ### 63. Using the Chain rule to Calculate the Gradient of w2
+- $\frac{\partial \hat y}{\partial w_2} = h$
 
 ### 64. Using the Chain Rule to Calculate the Gradient of w1
 
 ### 65. Visualizing Gradient Descent
 
 ### 66. Introduction to Gradient Descent
+- The gradient ($\frac{\partial L}{\partial w_2}$) points in the direction of the steepest increase of the loss $L$
+  - If we want to minimize the loss, we need to move in the opposite direction of the gradient
+  - We update $w$ as: $w =  w- \alpha \frac{\partial L}{\partial w}$
 
 ### 67. Understanding the Learning Rate (Alpha)
+- When alpha is:
+  - Too low: requires many updates before reaching the minimum point
+  - Just right: the optimal learning rate swiftly reaches the minimum point
+  - Too high: causes drastic updates which lead to divergent behaviors
 
 ### 68. Moving in the Opposite Direction of the Gradient
 
 ### 69. Calculating Gradient Descent by Hand
 
 ### 70. Coding our Simple Neural Network Part 1
+```py
+import numpy as np
+# Forward pass
+def forward_pass(x,w1,w2):
+  h = x*w1
+  yhat = h * w2
+  return h, yhat
+# Loss function  
+def mse_loss(y,yhat):
+  return 0.5*(y-yhat)**2
+```
 
 ### 71. Coding our Simple Neural Network Part 2
+```py
+# gradient (backdrop)
+def compute_gradients(x,w1,w2,y):
+  h,yhat = forward_pass(x,w1,w2)
+  dL_dy_hat = (yhat-y)
+  dL_dw2 = dL_dy_hat * h
+  dL_dw1 = dL_dy_hat * (x * w2)
+  return dL_dw1, dL_dw2
+```
 
 ### 72. Coding our Simple Neural Network Part 3
+```py
+# training loop
+def train_network(x,y,w1_init, w2_init, alpha=0.01, epochs=10):
+  w1,w2 = w1_init, w2_init
+  for i in range(epochs):
+    h,yhat = forward_pass(x,w1,w2)
+    loss_val = mse_loss(y,yhat)
+    dL_dw1, dL_dw2 = compute_gradients(x,w1,w2,y)
+    print(f"Iteration {i+1:2d}:"
+          f"w1={w1:7.3f}, w2={w2:7.3f},"
+          f"yhat={yhat:7.3f}, Loss={loss_val:8.3f}")
+    w1 -= alpha*dL_dw1
+    w2 -= alpha*dL_dw2
+  return w1,w2
+```
 
 ### 73. Coding our Simple Neural Network Part 4
+```py
+if __name__== "__main__":
+  x=2.0
+  y=20.0
+  w1_init = 2.0
+  w2_init = 0.5
+  alpha = 0.01
+  w1_final,w2_final = train_network(
+    x,y, w1_init, w2_init, alpha=alpha, epochs=10
+  )
+  print ("Training complete")
+```
 
 ### 74. Coding our Simple Neural Network Part 5
+```bash
+Iteration  1:w1=  2.000, w2=  0.500,yhat=  2.000, Loss= 162.000
+Iteration  2:w1=  2.180, w2=  1.220,yhat=  5.319, Loss= 107.763
+Iteration  3:w1=  2.538, w2=  1.860,yhat=  9.443, Loss=  55.730
+Iteration  4:w1=  2.931, w2=  2.396,yhat= 14.045, Loss=  17.729
+Iteration  5:w1=  3.216, w2=  2.745,yhat= 17.658, Loss=   2.742
+Iteration  6:w1=  3.345, w2=  2.896,yhat= 19.372, Loss=   0.197
+Iteration  7:w1=  3.381, w2=  2.938,yhat= 19.867, Loss=   0.009
+Iteration  8:w1=  3.389, w2=  2.947,yhat= 19.974, Loss=   0.000
+Iteration  9:w1=  3.391, w2=  2.949,yhat= 19.995, Loss=   0.000
+Iteration 10:w1=  3.391, w2=  2.949,yhat= 19.999, Loss=   0.000
+Training complete
+```
 
 ### 75. Introduction to Our Advanced Neural Network
+<img src="./part75.png" height="200">
+
+- x1 = 1, x2 = 2
+- w1 = 0.10, w2 = -0.30, w3 = 0.50
+- Sigmoid activation function: $\sigma(z) = \frac{1}{1+e^{-z}}$
+- y = 1
 
 ### 76. Conducting the Forward Pass
 
 ### 77. Getting Started with Backpropagation
 
 ### 78. Getting the Derivative of the Sigmoid Activation Function (Optional)
+- $\frac{\partial \sigma(u)}{\partial u} = \sigma(u) [ 1 - \sigma(u)]$
 
 ### 79. Implementing Backpropagation with the Chain Rule
 
@@ -587,15 +662,68 @@ Token type ids: [0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 ### 81. Calculating Gradients For Z1
 
 ### 82. Understanding How w1 & w2 Affect the Loss
+- $\frac{\partial Loss}{\partial w_1} = \frac{\partial Loss}{\partial z_1} \cdot \frac{\partial z_1}{\partial w_1}$
 
 ### 83. Implementing Gradient Descent By Hand
 
 ### 84. Coding our Advanced Neural Network Part (Implementing Forward Pass + Loss)
+```py
+import math
+def sigmoid(z):
+  return 1./(1.0 + math.exp(-z))
+def sigmoid_derivative(sigmoid_output):
+  return sigmoid_output * (1.0 - sigmoid_output)
+x1, x2 = 1.0, 2.0  
+t = 1.0
+w1 = 0.10
+w2 = -0.30
+w3 = 0.50
+eta = 0.1
+num_epochs = 10
+for epoch in range(num_epochs):
+  z1 = w1 * x1 + w2 * x2
+  h1 = sigmoid(z1)
+  z2 = w3 * h1
+  y_hat = sigmoid(z2)
+  # MSE Loss calculation
+  error = 0.5 * (t - y_hat) ** 2
+  # Backward pass (using the chain rule)
+  dL_dy = y_hat - t
+  dy_dz2 = sigmoid_derivative(y_hat)
+  dL_dz2 = dL_dy * dy_dz2
+  dL_dw3 = dL_dz2 * h1
+  dh1_dz1 = sigmoid_derivative(h1)
+  dL_dz1 = dL_dz2 * w3 * dh1_dz1
+  dL_dw1 = dL_dz1 * x1
+  dL_dw2 = dL_dz1 * x2
+  # Gradient descent
+  w1 -= eta * dL_dw1
+  w2 -= eta * dL_dw2
+  w3 -= eta * dL_dw3
+  print(f"Epoch {epoch + 1}: "
+        f"y_hat = {y_hat:.5f} "
+        f"Error = {error:.5f} "
+        f"Updated weights: w1= {w2:.5f}, w1= {w2:.5f}, w3= {w3:.5f}")
+print(f"Training has completed")  
+```
 
 ### 85. Coding our Advanced Neural Network Part 2 (Implement Backpropagation)
 
 ### 86. Coding our Advanced Neural Network Part 3 (Implement Gradient Descent)
 
 ### 87. Coding our Advanced Neural Network Part 4 (Training our Neural Network)
+```bash
+Epoch 1: y_hat = 0.54705 Error = 0.10258 Updated weights: w1= -0.29736, w1= -0.29736, w3= 0.50424
+Epoch 2: y_hat = 0.54764 Error = 0.10231 Updated weights: w1= -0.29470, w1= -0.29470, w3= 0.50849
+Epoch 3: y_hat = 0.54824 Error = 0.10204 Updated weights: w1= -0.29202, w1= -0.29202, w3= 0.51274
+Epoch 4: y_hat = 0.54884 Error = 0.10177 Updated weights: w1= -0.28931, w1= -0.28931, w3= 0.51701
+Epoch 5: y_hat = 0.54945 Error = 0.10150 Updated weights: w1= -0.28659, w1= -0.28659, w3= 0.52130
+Epoch 6: y_hat = 0.55007 Error = 0.10122 Updated weights: w1= -0.28384, w1= -0.28384, w3= 0.52559
+Epoch 7: y_hat = 0.55069 Error = 0.10094 Updated weights: w1= -0.28106, w1= -0.28106, w3= 0.52989
+Epoch 8: y_hat = 0.55131 Error = 0.10066 Updated weights: w1= -0.27827, w1= -0.27827, w3= 0.53421
+Epoch 9: y_hat = 0.55195 Error = 0.10037 Updated weights: w1= -0.27545, w1= -0.27545, w3= 0.53853
+Epoch 10: y_hat = 0.55259 Error = 0.10009 Updated weights: w1= -0.27261, w1= -0.27261, w3= 0.54287
+Training has completed
+```
 
 
