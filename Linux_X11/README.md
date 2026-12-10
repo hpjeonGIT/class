@@ -1,7 +1,6 @@
-# Basics of Linux and X11 operation
+# Linux fundamentals and nitty-gritties
 - Summary and note for operating/architecting Linux and X11 over Linux workstation/cluster
   - Updated as of Sept 2026
-- X11 will be replaced with Wayland
 
 ## Systemd comand line utilities
 - systemctl
@@ -72,6 +71,116 @@ graphical.target
 - without rebooting:
     - `sudo systemctl isolate multi-user.target`
     - `sudo systemctl isolate graphical.target`
+
+## What is flatpak
+- universal sw packaging and deployment system for Linux
+- sandboxed system. not yum nor dnf
+- no sudo. rootless per-user installation
+```bash
+flatpak install flathub org.gimp.GIMP
+flatpak search gimp
+flatpak run org.gimp.GIMP
+flatpak list --app
+```
+
+## RDP for Rocky8 and mobaxterm
+- Steps:
+  - sudo dnf install xrdp             
+  - sudo systemctl start xrdp
+  - sudo systemctl enable xrdp
+  - sudo firewall-cmd --add-port=3389/tcp --permanent
+  - sudo firewall-cmd --reload
+  - At mobaXterm, make a new RDP session - it conflicts with X11 at seat0. wayland doesn't support xrdp
+  - xrdp vs gnome-remote-desktop
+  - Mobaxterm doesn't support native wayland yet (Sept 2026)
+
+## What is Active Directory?
+- Active directory
+  - by logical components
+      1. Forest
+      2. Tree
+      3. Domain
+      4. Organization Unit (OU)
+      5. Objects
+  - by physical components
+      1. Domain contollers (DC)
+      2. Global Catalog (GC)
+      3. Sites
+  - Core services
+      1. LDAP: query directory info, search users/groups, update attributes
+      2. Kerberos: authentication, single sign-on (SSO), ticket management
+      3. DNS: locating domain controllers, locating kerberos services, service discovery
+  - Administrative components
+      1. Group Policies (GPOs)
+      2. Security Groups
+- How LDAP works with Active Directory
+
+## Using Addr2line
+- addr2line -e ./a.out -s <mem_addr> # find mem_addr from from objdump
+- addr2line -e ./a.out -a <mem_addr>
+- addr2line -e ./a.out -p <mem_addr>
+- addr2line -e ./a.out --functions --demangle 0000000000401346
+- addr2line -e ./a.out -f -C -p  0000000000401346
+  - main at /home/ASC.LOCAL/bxj670/HW/cpp/time3.cpp:7
+  - find memory address using `nm ./a.out |grep func_name` or backtrace within gdb
+  - Look for the ip (Instruction Pointer) or pc (Program Counter) address.
+ 
+## Avahi-daemon
+- Zero-configuration networking like Bonjour in Apple
+- Allows the machine to connect to devices using a `.local` name instead of remembering IP address
+  - Instead of `ssh xx.yy.zz.qq`, `ssh serverB.local` works
+
+## Debugging Format
+- DWARF3, DWARF4, ...
+- https://dwarfstd.org/dwarf4std.html
+- 2014 LLVM Developer's meeting: "Debug Info Tutorial"
+  - https://youtu.be/_wqX9H2A66M?si=f5OoFizjb1HvFoMF
+  - What is DWARF then?
+    - Standard for how to encode program structure, line, columns, variable
+    - Permissive standard with vendor extensions
+  - DWARF Vaguaries
+     - DWARF consumers not generalized because they've only seen output from one tool (GDB works great with GCC's DWARF output)
+     - is_stmt - a line table feature "indicating that the current instruction is a recommended breakpoint location" - omitting this caused GDB to do ... strange things
+  - DWARF structure
+    - debug_info: source construct description (functions, types, namespaces, etc)
+    - debug_line: instruction -> source line mapping
+    - Use llvm-dwarfdump and similar tools to examine this data in object and executable files
+    - We skip the details of debug_loc, debug_ranges, debug_string, debug_abbrev, ...
+  - DWARF structure - info
+    - Hierarchical tag + attribute format
+    - Something like a binary XML?
+    - Tab_subprogram[], AT_name(), AT_decl_file(), AT_decl_line(), AT_type(), AT_external(), ...
+  - DWARF structure - line table
+    - State machine & all that
+    - In order to save disk space
+```
+Addr Line File Flags
+---- ---- ---- ---------
+0x00     1    1 
+0x07     2    1 prologue_end
+0x8e     3    1 
+0x18     3    1 end_sequence
+```
+  - LLVM uses DIBuilder for debug_info    
+- How DWARF works: Debug information entries
+  - https://calabro.io/dwarf/die  
+
+## How to use patch command
+- `diff -u old.txt new.txt > patch_file`
+- `patch -N -R -p0 < patch_file` # Testing patches
+- `patch original_file < patch_file`
+- Why we don't just over-write?
+  - Only diffencs can be updated
+  - Potential scenario:
+    - `diff -u old new > patch_content`
+    - Edit old file, adding some comments or something
+    - Overwriting with new will lose those comments in old
+    - `patch old < patch_content` will update the differences, keeping the comments made above
+
+---------------------------------------------------------------------------
+
+# X11 
+- X11 will be replaced with Wayland
 
 ## Nitty-gritty on X11
 - Ref: https://en.wikibooks.org/wiki/Guide_to_X11/Starting_Sessions
@@ -175,7 +284,6 @@ Sessions: *2
   - https://medium.com/@nadzeya/ssh-x-forwarding-or-how-to-open-desktop-applications-on-linux-server-c198b00a6a55
   - https://medium.com/@saicoumar/configuring-x11-forwarding-over-ssh-1a5a21fc707b
 
-
 ## XDG (X Desktop Group)
 - XDG_RUNTIME_DIR
   - temporary file for user isolation
@@ -187,17 +295,6 @@ Sessions: *2
     - XDG_CONFIG_DIRS
     - XDG_CACHE_HOME
 - xfce vs gnome vs kde
-  
-## what is flatpak
-- universal sw packaging and deployment system for Linux
-- sandboxed system. not yum nor dnf
-- no sudo. rootless per-user installation
-```bash
-flatpak install flathub org.gimp.GIMP
-flatpak search gimp
-flatpak run org.gimp.GIMP
-flatpak list --app
-```
 
 ## From x11 to Wayland
 - Since ubuntu 25
@@ -207,100 +304,8 @@ flatpak list --app
 - ssh -X or ssh -Y will not work natively on wayland
   - waypipe ssh server1
   - Xwayland runs in backend of wayland
- 
-## RDP for Rocky8 and mobaxterm
-- Steps:
-  - sudo dnf install xrdp             
-  - sudo systemctl start xrdp
-  - sudo systemctl enable xrdp
-  - sudo firewall-cmd --add-port=3389/tcp --permanent
-  - sudo firewall-cmd --reload
-  - At mobaXterm, make a new RDP session - it conflicts with X11 at seat0. wayland doesn't support xrdp
-  - xrdp vs gnome-remote-desktop
-  - Mobaxterm doesn't support native wayland yet (Sept 2026)
 
-## What is Active Directory?
-- Active directory
-  - by logical components
-      1. Forest
-      2. Tree
-      3. Domain
-      4. Organization Unit (OU)
-      5. Objects
-  - by physical components
-      1. Domain contollers (DC)
-      2. Global Catalog (GC)
-      3. Sites
-  - Core services
-      1. LDAP: query directory info, search users/groups, update attributes
-      2. Kerberos: authentication, single sign-on (SSO), ticket management
-      3. DNS: locating domain controllers, locating kerberos services, service discovery
-  - Administrative components
-      1. Group Policies (GPOs)
-      2. Security Groups
-- How LDAP works with Active Directory
-
-## Using Addr2line
-- addr2line -e ./a.out -s <mem_addr> # find mem_addr from from objdump
-- addr2line -e ./a.out -a <mem_addr>
-- addr2line -e ./a.out -p <mem_addr>
-- addr2line -e ./a.out --functions --demangle 0000000000401346
-- addr2line -e ./a.out -f -C -p  0000000000401346
-  - main at /home/ASC.LOCAL/bxj670/HW/cpp/time3.cpp:7
-  - find memory address using `nm ./a.out |grep func_name` or backtrace within gdb
-  - Look for the ip (Instruction Pointer) or pc (Program Counter) address.
- 
-## Avahi-daemon
-- Zero-configuration networking like Bonjour in Apple
-- Allows the machine to connect to devices using a `.local` name instead of remembering IP address
-  - Instead of `ssh xx.yy.zz.qq`, `ssh serverB.local` works
-
-## Debugging Format
-- DWARF3, DWARF4, ...
-- https://dwarfstd.org/dwarf4std.html
-- 2014 LLVM Developer's meeting: "Debug Info Tutorial"
-  - https://youtu.be/_wqX9H2A66M?si=f5OoFizjb1HvFoMF
-  - What is DWARF then?
-    - Standard for how to encode program structure, line, columns, variable
-    - Permissive standard with vendor extensions
-  - DWARF Vaguaries
-     - DWARF consumers not generalized because they've only seen output from one tool (GDB works great with GCC's DWARF output)
-     - is_stmt - a line table feature "indicating that the current instruction is a recommended breakpoint location" - omitting this caused GDB to do ... strange things
-  - DWARF structure
-    - debug_info: source construct description (functions, types, namespaces, etc)
-    - debug_line: instruction -> source line mapping
-    - Use llvm-dwarfdump and similar tools to examine this data in object and executable files
-    - We skip the details of debug_loc, debug_ranges, debug_string, debug_abbrev, ...
-  - DWARF structure - info
-    - Hierarchical tag + attribute format
-    - Something like a binary XML?
-    - Tab_subprogram[], AT_name(), AT_decl_file(), AT_decl_line(), AT_type(), AT_external(), ...
-  - DWARF structure - line table
-    - State machine & all that
-    - In order to save disk space
-```
-Addr Line File Flags
----- ---- ---- ---------
-0x00     1    1 
-0x07     2    1 prologue_end
-0x8e     3    1 
-0x18     3    1 end_sequence
-```
-  - LLVM uses DIBuilder for debug_info    
-- How DWARF works: Debug information entries
-  - https://calabro.io/dwarf/die  
-
-## How to use patch command
-- `diff -u old.txt new.txt > patch_file`
-- `patch -N -R -p0 < patch_file` # Testing patches
-- `patch original_file < patch_file`
-- Why we don't just over-write?
-  - Only diffencs can be updated
-  - Potential scenario:
-    - `diff -u old new > patch_content`
-    - Edit old file, adding some comments or something
-    - Overwriting with new will lose those comments in old
-    - `patch old < patch_content` will update the differences, keeping the comments made above
+---------------------------------------------------------------------------
 
 # Linux log/error message
 
@@ -355,6 +360,115 @@ journalctl | Modern, unified system & service logs | Indexed binary files
 2. /var/log/kern.log for kernel messages
 3. /var/log/auth.log for authentication and sudo events
 
+---------------------------------------------------------------------------
+
+# Docker
+
+## Using docker without sudo
+- `sudo groupadd docker`
+- `sudo usermod -aG docker $USER`
+- Logout/login again
+- `newgrp docker`
+- `docker run hello-world`
+- If permission denied:
+  - `sudo chown root:docker /var/run/docker.sock`
+
+## Basic docker commands
+- `docker run <image>` # creates a container using the given image then starts the container
+- `docker start <container_id>` # runs a container
+- `docker ps` # shows the list of currently running containers 
+- `docker ps --all` # shows the history of containers
+- `docker system prune` # cleans local cache
+- `docker rm -f <containder_id>` # removes the container
+- `docker image rm -rf <image>` # removes the image
+- How to see the list of files in the image:
+```bash
+docker pull stagex/user-valgrind
+docker create --name tmp stagex/user-valgrind
+docker export tmp | tar -t
+```
+
+## Sample scenario - building a new image
+- Target system: nvidia cuda + anaconda3 + cmake + valgrind + gcc on Ubuntu + openmpi
+- Nvidia cuda and anaconda3 are from existing images
+- gcc is from Ubuntu development OS (nvidia cuda runtime OS image)
+- cmake and valgrind are installed using apt-get
+- openmpi installed from source
+- Steps:
+    1. Using nvidia/cuda:13.2.0-runtime-ubuntu24.04 as the base image
+        - base for cudart, runtime for NCCL, math libs, cuDNN. devel for runtime + header + dev tools
+    2. Then CUDA/GCC are ready
+    3. Install cmake and valgrind using apt-get
+    4. Install openmpi from source. This will need gdr-copy and ucx as well
+    5. Add continuumio/anaconda3:latest into the new image, using multi-stage build
+    6. Create a new image    
+- Docker-compose is not recommended as each container stays separated    
+- Dockerfile:
+```dockerfile
+FROM continuumio/anaconda3:latest AS conda_source
+FROM nvidia/cuda:13.0.0-devel-ubuntu24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      vim \
+      cmake \
+      valgrind \
+      unzip \
+      autoconf \
+      automake \
+      libtool \
+      bash-completion \
+      build-essential && \
+    rm -rf /var/lib/apt/lists/*
+COPY ARCHIVE/* /tmp/
+RUN unzip /tmp/gdrcopy-2.7.zip -d /tmp/src && \
+    cd /tmp/src/gdrcopy-2.7 &&   \
+    make prefix=/opt/gdrcopy_2.7 CUDA=/usr/local/cuda lib exes && \
+    make prefix=/opt/gdrcopy_2.7 lib_install exes_install  && \
+    ldconfig && \
+    rm -rf /tmp/src/gdrcopy-2.7
+RUN tar xvf /tmp/ucx-1.23.0.tar.gz -C /tmp/src && \
+    cd /tmp/src/ucx-1.23.0 && ./autogen.sh && \
+    ./configure --prefix=/opt/ucx_1.23 \
+    --with-gdrcopy=/opt/gdrcopy_2.7 --with-verbs=/usr/lib64 \
+    --with-cuda=/usr/local/cuda --without-gda && \
+    make -j 20 && make install 
+RUN tar xvf /tmp/openmpi-5.0.10.tar.gz -C /tmp/src && \
+    cd /tmp/src/openmpi-5.0.10 && ./configure \
+    --prefix=/opt/openmpi_5.0.10 --with-cuda=/usr/local/cuda \
+    --disable-silent-rules --enable-binaries --enable-shared \
+    --enable-fast-install --with-devel-headers \
+    --with-hwloc=internal \
+    --with-platform=contrib/platform/optimized \
+    --with-ucx=/opt/ucx_1.23 --enable-mpi1-compatibility \
+    CC=gcc CXX=g++ F77=gfortran F90=gfortran && make -j 20 && make install    
+# Copy the entire /opt/conda directory from Stage 1
+COPY --from=conda_source /opt/conda /opt/conda   
+# Add Conda to the system PATH and accept ToS
+ENV PATH="/opt/conda/bin:$PATH"
+ENV CONDA_PLUGINS_AUTO_ACCEPT_TOS=true
+# Initialize conda for bash shells
+RUN conda init bash    
+WORKDIR /app
+SHELL ["/bin/bash", "-c"]
+```
+- If IB switch is available, add knem/hcoll appropriately into openmpi configuration
+- gdrcopy needs to be installed lib and exes only as kernel component is from host (?)
+- Build command: `docker build -t devenv/ubuntu:latest .`
+- Run command: `docker run -it --mount type=bind,src=/home/myAccount/,dst=/local/myAccount  devenv/ubuntu bash`
+
+## How to share the created image among users or different servers/clusters
+1. For offline usage
+    - Export the image to a file: docker save my-new-image:latest | gzip > my-new-image.tar.gz
+    - Loading the file to a docker image: docker load < my-new-image.tar.gz
+2. Registration to Docker Hub
+    - Tagging: docker tag my-new-image:latest mydockerAccount/my-new-image:latest
+    - Pushing: docker push mydockerAccount/my-new-image:latest
+3. Converting to Singularity/Apptainer
+    - apptainer build my-new-image.sif docker-daemon://my-new-image:latest
+
+---------------------------------------------------------------------------
+
 # Linux network
 
 ## Netmask in ip setup
@@ -370,6 +484,8 @@ journalctl | Modern, unified system & service logs | Indexed binary files
   - Found that 101 vs 201 had different netmask => Asymmetric subnetting
 - 192.168.1.101 has /26. When it tries to reach 201, it will send packet to default gateway as it thinks 201 is outside of subnet
 - 192.168.1.201 has /24. Now it tries to respond but it thinks 101 is inside of subnet, and ARPs directly to 101. So handshake fails
+
+---------------------------------------------------------------------------
 
 # Binary/Hex Editor
 
