@@ -1,7 +1,11 @@
-## Complete Modern C++ (C++11/14/17)
+# Complete Modern C++ (C++11/14/17)
 - Instructor: Umar Lone
 
-### 21. Assignment
+## Section 1: Start here
+
+## Section 2: Basic Language Facilities
+
+### 23. Assignment
 - Implement following functions using pointer arguments only
 ```cpp
 #include <iostream>
@@ -61,30 +65,61 @@ int main() {
 }
 ```
 
-### 33. Inline functions
+### 33. For With Init (C++20 & C++23)
+- `for(init-clause; range-declaration : range-expression) {...}`
+- Sample code:
+```cxx
+#include<iostream>
+int main() {
+  // C++20 for init
+  for (int index{}; auto x :{1,2,3}) {
+    std::cout << index++ << ":" << x << std::endl;
+  }
+  // C++23 alias declaration
+  for(typedef unsigned MYINT; MYINT x : {1,2,3} ) {
+    MYINT tmp{};
+    std::cout << tmp++ << ":" << x << std::endl;
+  }
+  return 0;
+}
+```
+- Demo:
+```bash
+$ g++ ex33.cxx  -std=c++23
+$ ./a.out 
+0:1
+1:2
+2:3
+0:1
+0:2
+0:3
+```
+- Why tmp++ is not updated? Because it is initialized for every loop
+
+### 36. Inline functions
 - Replacement of MACRO in C++11 (?)
 - Injects inline function to the code, instead of calling the function
 - Some functions will not be inlined
-    - Large ones
-    - Functions with too many conditional statements
-    - Recursive functions
-    - Functions invoked through pointers
+  - Large ones
+  - Functions with too many conditional statements
+  - Recursive functions
+  - Functions invoked through pointers
 - Modern compiler may inline non-inlined functions
 - Macro vs inline
-    - Macro
-        - works through text substitution
-        - error prone due to substitution nature
-        - does not have an address
-        - diffult to use with many lines
-        - cannot be used for member functions of a class
-    - Inline function
-        - the call is replaced with the body
-        - safe to use as it has function semantics
-        - has an address
-        - multiple lines can be used
-        - class member functions can be used
+  - Macro
+    - works through text substitution
+    - error prone due to substitution nature
+    - does not have an address
+    - diffult to use with many lines
+    - cannot be used for member functions of a class
+  - Inline function
+    - the call is replaced with the body
+    - safe to use as it has function semantics
+    - has an address
+    - multiple lines can be used
+    - class member functions can be used
 
-### 34. Function pointers
+### 37. Function pointers
 - Pointer that holds the address of the function
 - Can be used to indirectly invoke the function even if the function name is not known
 - The type is same as the signature of the function (return type & arguments)
@@ -109,7 +144,7 @@ int main() {
 }
 ```
 
-### 35. Namespace
+### 38. Namespace
 ```cpp
 #include<iostream>
 namespace Avg {
@@ -125,9 +160,45 @@ int main(){
 }
 ```
 
+### 39. Nested Namespaces (C++17)
+- In C++11:
+```cxx
+namespace A{
+ namespace B{
+  namespace C{
+    void foo() { }
+}}}
+```
+- From C++17:
+```cxx
+namespace A::B::C {
+  void foo() {}
+}
+```
+
+## Section 3: Memory Management - Part 1
+
 ## Section 4: classes and objects
 
-### 49. Copy constructor - part I
+### 49. Designated Initialization (C++20)
+- For better readability
+- The order must match the order of members when declared
+```cxx
+#include <iostream>
+struct DB {
+  int id;
+  int age;
+  char sex;
+};
+void ProcessDB(DB item) {std::cout << item.id <<":"<<item.age<<":"<<item.sex<<std::endl;}
+int main() {
+  //ProcessDB({123,21,'F'}); //C++11
+  ProcessDB({.age=21, .id=123,.sex='F'}); //C++20
+  return 0;
+}
+```
+
+### 55. Copy constructor - part I
 - Creates copy of the object's state in another object
 - Compiler may provide one automatically if there no copy constructor
     - This could be problematic if a class has pointer member data
@@ -136,7 +207,7 @@ int main(){
     - If the code uses copy constructor, the compiler will produce error message, preventing the use of copy constructor
     - `default` means that copy constructor will use what the compiler provides
 - Regarding initialization of objects using ()
-```
+```cxx
 Myclass x;
 ...
 Myclass z(x); <-- This will try to shallow copy
@@ -152,7 +223,7 @@ class Myclass {
 - If pointer or deep-copy is necessary, provide copy-constructor manually
 - If any function returns a class object, it is returned as a value (not reference). Then this will activate copy constructor of that class
 
-### 50. Copy constructor - part II
+### 56. Copy constructor - part II
 - Operator `=` will do the shallow copy as well
     - This is an **assignment operator**
 ```
@@ -169,33 +240,33 @@ z = x; <--------  shallow copy will be done
 - When a copy constructor is implemented, the argument must use address, not value, as it will recursively call another constructor
     - `Integer(const Integer & obj) {...}`
 
-## Section 5: Move Semantics
+## Section 5: Copy & Move Semantics
 
-### 53. L-value, R-value, & Rvalue references 
+### 59. L-value, R-value, & Rvalue references 
 - L-value
-    - Has a name
-    - All variables are l-values
-    - Can be assigned valueds
-    - L-value persists beyond the expression
-    - `x` in `x = 1` is l-value
-    - `++x` returns l-value
-    - Return by reference functions return l-value
+  - Has a name
+  - All variables are l-values
+  - Can be assigned valueds
+  - L-value persists beyond the expression
+  - `x` in `x = 1` is l-value
+  - `++x` returns l-value
+  - Return by reference functions return l-value
 - R-value
-    - Does not have a name
-    - R-value is a temporary value
-    - Cannot be assigned values
-    - R-value does not persist beyond the expression
-    - `(x+y)` returns r-value
-    - Return by value functions return r-value
+  - Does not have a name
+  - R-value is a temporary value
+  - Cannot be assigned values
+  - R-value does not persist beyond the expression
+  - `(x+y)` returns r-value
+  - Return by value functions return r-value
 - R-value references
-    - Instroduced in C++11
-    - A reference created to a temporary
-    - Represents a temporary
-    - Use `&&` operator
-    - cannot point to l-values
-    - R-value references always bind to temporaries
-    - L-value references always bind to l-values
-```
+  - Instroduced in C++11
+  - A reference created to a temporary
+  - Represents a temporary
+  - Use `&&` operator
+  - cannot point to l-values
+  - R-value references always bind to temporaries
+  - L-value references always bind to l-values
+```cxx
 int &&r1 = 10; // R-value reference
 int &&r2 = Add(5,8); // Add returns by value (temporary)
 int &&r3 = 7+2; // expression returns a temporary value
@@ -205,6 +276,7 @@ int &&r3 = 7+2; // expression returns a temporary value
 - `void Prnt(int &x)` can handle Prnt(x) but NOT Prnt(7)
 - `void Prnt(const int &x)` can handle Prnt(x) and Prnt(7)
 - `void Prnt(int &&x)` or `void Prnt(const int &&x)` can handle Prnt(7) but NOT Prnt(x)
+- When implementing functions, define multiple of them using overloading, to handle L-value/R-value argument
 ```cpp 
 #include<iostream>
 /*
@@ -225,27 +297,347 @@ int main(){
 }
 ```
 
-### 54. Move semantics
-- For an object obj1, which points memory m1
-    - Deep copy will make obj2, which points memory m2. m2 is copied from m1
-        - Very slow
-    - Shallow copy will make obj2, which points memory m1. When obj1 is deleted, obj2 points a wrong location
-    - So move will make obj2, which points memory m1 while makes obj1 point null memory
-        - This has to be done through class/member function definition
+### 60. String Class - I
+- Explain why a following code doesn't run as expected:
+```cxx
+#include<iostream>
+const char* TextInput() {
+  char txt[12]{"hello world"};
+  return txt;
+}
+int main() {
+  auto name = TextInput();
+  std::cout << name << std::endl;
+  return 0;
+}
+```
+- When TextInput() returns txt, it returns the address of txt which will expire stack memory when returns. See compiling message:
+```bash
+ex60.cxx: In function ‘const char* TextInput()’:
+ex60.cxx:4:10: warning: address of local variable ‘txt’ returned [-Wreturn-local-addr]
+    4 |   return txt;
+```
+- To fix, use heap memory
+```cxx
+#include<iostream>
+const char* TextInput() {
+  char *txt = new char[12]{"hello world"};
+  return txt;
+}
+int main() {
+  auto name = TextInput();
+  std::cout << name << std::endl;
+  delete []name;
+  return 0;
+}
+```
+- As it allocates memory from heap, it must deallocate after usage
 
-### 56. Rule of 5 & 0
+### 61. String Class - II
+- The rule of 3: if a class has ownership semantics, owning resources (memory allocation), it should almost certainly explicitly define all three of 1) destructor, 2) copy constructor 3) copy assignment operator
+- This is for C++11. For modern C++ like C++17, check out Rule of 5 below
+
+### 62. Copy Semantics & The Rule of 3
+- Copy semantics
+  - Copying creates a separate object with the same value
+  - Resource-owning classes must copy the resource
+  - Copying can be expensive
+  - Copy constructor -> creates a new object
+  - Copy assignment -> replaces an existing object's value
+- Rule of 3
+  - All should be defined if a user implements any one
+    - Destructor
+    - Copy constructor
+    - Copy assignment operator
+  - Applies to classes that owne a resource (ownership semantics)
+    - Constructor requires the resource
+    - Destructor frees the resource
+    - Copy constructor performs a deep copy
+    - Copy assignment also performs a deep copy
+```cxx
+#include <iostream>
+class IntArray {
+private:
+    int* data; int size;
+public:
+    // Regular constructor
+    IntArray(int s) : size(s), data(new int[s]) { std::cout << "regular constructor" <<std::endl;}
+    // 1. Destructor: frees allocated memory
+    ~IntArray() { delete[] data; std::cout << __func__ <<std::endl;}    
+    // 2. Copy Constructor: allocates new memory and performs a deep copy
+    IntArray(const IntArray& other) : size(other.size), data(new int[other.size]) {
+        std::copy(other.data, other.data + size, data); std::cout << "copy constructor" <<std::endl;
+    }
+    // 3. Copy Assignment Operator: cleans up existing resource and deep copies
+    IntArray& operator=(const IntArray& other) {
+        if (this != &other) { // Guard against self-assignment
+            delete[] data;
+            size = other.size;
+            data = new int[size];
+            std::copy(other.data, other.data + size, data);
+        }         std::cout << "copy assignment" <<std::endl;
+        return *this;
+    }
+};
+int main() {
+  IntArray myarr(3);     // regular constructor
+  IntArray exarr(myarr); // copy constructor
+  IntArray parr = myarr; // copy constructor
+  IntArray qarr(10);     // regular constructor
+  qarr = exarr;          // copy assignment
+  return 0; 
+}
+```
+
+### 63. Copy Elision
+- Optional optimization in a compiler
+- May hide a temporary object created when assignment constructor works using raw data
+- Since C++17, copy elision is mandatory
+```cpp
+#include<iostream>
+#include<cstring>
+class Str {
+private:
+  int len;
+  char * txt;
+public:
+  Str(const char *input) {
+    if (input != nullptr) {
+      len = std::strlen(input);
+      txt = new char [len + 1];
+      std::strcpy(txt, input);
+    }
+   std::cout <<"constructor with const\n";}
+   Str(const Str& other) : len(other.len),txt(new char[other.len]) {
+   std::copy(other.txt,other.txt+len,txt); std::cout << "copy constructor\n"; }
+   Str& operator=(const Str& other) {
+     if (this != &other) { delete[] txt; len=other.len; txt = new char [len]; 
+        std::copy(other.txt,other.txt+len,txt); std::cout << "copy assignment\n"; }
+        return *this;}
+  ~Str(){  std::cout << txt <<":"; 
+  delete[] txt; std::cout << "destructor\n"; }
+   const char * func() const {return txt;}
+};
+void Print(Str* obj) { // Address only. No constructor envolved.
+   std::cout << obj->func() << std::endl;
+}
+void Print(Str obj) { // argument will cause copy constructor, being expensive
+   std::cout << obj.func() << std::endl;
+}
+int main() {
+  Str ob1("hello"); // constructor with const. Destructor later when program finishes
+  Print(ob1);  // copy constructor -> hello -> destructor
+  Print(&ob1); // hello only. No constructor/destructor
+  Print("world"); // constructor with const -> world -> destructor
+  return 0;
+}
+```
+- If copy elision is disabled (g++ ex63.cxx -std=c++11 -fno-elide-constructors), `Print("world");` consumes constructor with const -> copy constructor -> world -> destructor -> destructor
+  - A temporary object is copied from the instantiation of R-value
+  - Default in g++ enables copy elision, and such a temporary object is optimized
+
+### 64. Move Semantics - I
+- Functions for L-Value/R-value
+```cxx
+#include<iostream>
+void Print(const int &x) { std::cout << x << ":lvalue \n";}
+void Print(const int &&x) { std::cout << x << ":rvalue \n";}
+int main() {
+  int x = 123;
+  Print(x);   // 123:lvalue 
+  Print(456); // 456:rvalue
+  return 0;
+}
+```
+- This gives an idea on how to make a constructor reading R-value
+
+### 65. Move Semantics - II
+
+### 66. Move Elision
+- Basically copy elision
+```cxx
+#include<iostream>
+#include<cstring>
+class Str {
+private:
+  int len = 0;
+  char * txt = nullptr;
+public:
+  Str() { std::cout <<"constructor without input\n";}
+  Str(const char *input) {
+    if (input != nullptr) {
+      len = std::strlen(input);
+      txt = new char [len + 1]; // +1 for null terminator
+      std::strcpy(txt, input);    }
+      std::cout << txt << ":constructor with const\n";}
+   Str(const Str& other) : len(other.len),txt(new char[other.len+1]) {
+     std::copy(other.txt,other.txt+len+1,txt); 
+     std::cout << "copy constructor\n"; }
+   Str(Str&& other) noexcept {
+     len = other.len; if (txt) {delete [] txt;} txt = other.txt;
+     other.len = 0;
+     other.txt = nullptr;
+     std::cout << txt << ":move constructor\n"; }
+   Str& operator=(const Str& other) {
+     if (this != &other) { if (txt) {delete[] txt;} len=other.len; txt = new char [len+1]; 
+        std::copy(other.txt,other.txt+len+1,txt); 
+        std::cout << txt << ":copy assignment\n"; }
+        return *this;}
+   Str& operator=(Str&& other) noexcept {
+     if (this != &other) { if (txt) { delete[] txt ;}  len=other.len; txt = other.txt; // note that txt is not new() but steals from other
+        other.len = 0; other.txt = nullptr;
+        if (txt) {std::cout << txt; } std::cout << ":move assignment\n"; }
+        return *this;}
+  ~Str(){  if (txt) std::cout << txt <<":"; if (txt) {delete[] txt;}  txt = nullptr;
+           std::cout << "destructor\n"; }
+   const char * func() const {return txt;}
+};
+void Print(Str* obj) { // Address only. No constructor envolved.
+   std::cout << obj->func() << std::endl;
+}
+void Print(Str obj) { // argument will cause copy constructor, being expensive
+   std::cout << obj.func() << std::endl;
+}
+Str dump(const char * txt) { return Str(txt);}
+int main() {
+  Str ob1("hello"); // constructor with const. Destructor later when program finishes
+  Print(ob1);       // copy constructor -> hello -> destructor
+  Print(&ob1);      // hello only. No constructor/destructor
+  Print("world");   // constructor with const -> world -> destructor
+  Str ob2(ob1);     // copy constructor (because ob1 is L-value)
+  Str ob3;          // constructor without input
+  ob3 = ob1;        // hello:copy assignment
+  ob2 = dump("how");// how:constructor with const -> how: move assignment -> destructor
+  Str ob4(std::move(ob1)); // hello:move constructor
+  return 0;
+}
+```
+
+### 67. Unconditional Move (std::move)
+- Using the above sample code:
+```cxx
+  Str ob1("hello"); // constructor with const. Destructor later when program finishes
+  Str ob2(ob1); // copy constructor
+  Str ob3(static_cast<Str&&>(ob1)); // move constructor as R-value is made using static_cast -> ob1 will be null
+```
+
+### 68. Conditional Move (std::move_if_no_except)
+- Move objects when it is safe
+- Will not throw during move operation
+- `noexcept` in C++ class
+  - A promise that a function or class method will not throw an exception
+  - Destructors are implicitly noexcept
+  - When move constructor is marked as noexcept, std::vector will fast-move the elements
+    - If not, slow/expensive copying
+- Why we need noexcept in move operation in C++ class?
+  - If an exception happens during move, std::vector may not be able to roll back changes
+  - Without noexcept in move constructor, std::vector will try to copy every single element, which is very slow
+
+### 69. Rule of 5 & 0
+- Resource management
+  - Some classes manage a resource
+  - This resource may be a dynamically allocated memory, file handle, socket, etc
+  - Such resources may be acquired in the constructor
+  - Subsequently, you have to decide the action in case objects of such classes are copied, moved or destroyed
+  - E.g. on destruction, the resource must be released to avoid leaks
+- Rule of 5
+  - If a class manages a resource, you must provide a user defined:
+    - Destructor
+    - Copy constructor
+    - Copy assignment operator
+    - Move constructor
+    - Move assignment operator
+- Rule of 0
+  - When there is no ownership semantics
+  - Do not define any of the special member functions
+    - Its members can manage their own resources using RAII (Resource Acquisition Is Initialization) 
+  - Compiler will generate special member functions for you
+  - When user defined functions are implemented, such auto-generation will be avoided
+```cxx
+#include <iostream>
+#include <string>
+class Person {
+  std::string m_Name {};
+public:
+  Person(const char *input) : m_Name(input) {}
+};
+int main() {
+  Person p1{"Jane"};
+  Person p2 = p1;
+  return 0;
+}
+```
+- Using `g++ -g -std=c++20 ex69.cxx ; objdump -S -l ./a.out`:
+```asm
+  Person p1{"Jane"};
+    22a5:	48 8d 45 a0          	lea    -0x60(%rbp),%rax
+    22a9:	48 8d 15 58 1d 00 00 	lea    0x1d58(%rip),%rdx        # 4008 <
+_IO_stdin_used+0x8>
+    22b0:	48 89 d6             	mov    %rdx,%rsi
+    22b3:	48 89 c7             	mov    %rax,%rdi
+    22b6:	e8 93 01 00 00       	call   244e <_ZN6PersonC1EPKc>
+/home/hpjeon/hw/class/udemy_modernc++/69_ruleof5_0/ex69.cxx:10
+  Person p2 = p1;
+    22bb:	48 8d 55 a0          	lea    -0x60(%rbp),%rdx
+    22bf:	48 8d 45 c0          	lea    -0x40(%rbp),%rax
+    22c3:	48 89 d6             	mov    %rdx,%rsi
+    22c6:	48 89 c7             	mov    %rax,%rdi
+    22c9:	e8 fc 01 00 00       	call   24ca <_ZN6PersonC1ERKS_>
+```
+- If `Person p3 = std::move(p1);` is added, move operation is added
+```
+  Person p3 = std::move(p1);
+    22ce:	48 8d 45 80          	lea    -0x80(%rbp),%rax
+    22d2:	48 89 c7             	mov    %rax,%rdi
+    22d5:	e8 43 07 00 00       	call   2a1d <_ZSt4moveIR6PersonEONSt16remove_referenceIT_E4typeEOS3_>
+```
+- Note that the sample class above uses std::string, achieving RAII from constructor
+
+### 70. Rule of 0 & Special Member Functions
+- If any of the five functions is implemented by users, then the move operations are not implicitly generated
+```cxx
+#include <iostream>
+#include <string>
+class Person {
+  std::string m_Name {};
+public:
+  Person(const char *input) : m_Name(input) {}
+  //~Person() = default;
+  Person(Person&&) = default; // move operation defined but no copy operation
+};
+int main() {
+  Person p1{"Jane"};
+  Person p2 = p1; // compiler breaks here as no copy operation defined
+  Person p3 = std::move(p1);
+  return 0;
+}
+```
+<img src="./part70.png" height="300">
+- Ex: if move constructor is customized (implemented), copy constructor and copy assignment will be `=delete`, and move assignment will not be declared
+  - If Copy operations are needed, then implement copy constructor/copy assignment manually
+
+### 74. [Deprecated] Move semantics
+- For an object obj1, which points memory m1
+  - Deep copy will make obj2, which points memory m2. m2 is copied from m1
+    - Very slow
+  - Shallow copy will make obj2, which points memory m1. When obj1 is deleted, obj2 points a wrong location
+  - So move will make obj2, which points memory m1 while makes obj1 point null memory
+    - This has to be done through class/member function definition
+
+
+### 76. [Deprecated] Rule of 5 & 0
 - Some class owns a resource
 - Those resources may be acquired in the constructor
 - When copy/move/destroy, users must decide what to do
-    - When destroyed, the resource must be released
-    - When copy/move, the resource must be handled as well
+  - When destroyed, the resource must be released
+  - When copy/move, the resource must be handled as well
 - Rule of 5
-    - If a class has ownership semantics, you must provide a user-defined:
-    - destructor
-    - copy constructor: may need to allocate new memory
-    - copy assignment operator: may need to allocate new memory
-    - move constructor: may need to move the resource
-    - move assignment operator: may need to move the resource
+  - If a class has ownership semantics, you must provide a user-defined:
+  - destructor
+  - copy constructor: may need to allocate new memory
+  - copy assignment operator: may need to allocate new memory
+  - move constructor: may need to move the resource
+  - move assignment operator: may need to move the resource
 ```Cpp
 class Integer {
 ...    
@@ -261,22 +653,24 @@ Integer & operator=(Integer && obj); // move assignment
 #include <iostream>
 class Integer{
 private:
-    int x;
+    int *x = nullptr;
+    int len;
 public:
-    Integer() {	x = 0;std::cout << "default constructor\n";}
-    ~Integer() {std::cout << "default destructor\n";}
-    Integer(int value) { x = value; std::cout << "param constructor\n";}
-    Integer(const Integer &obj) {x = obj.x; std::cout << "copy constructor \n";}
-    //Integer(const Integer &obj) = default;
-    Integer(Integer &&obj) {x = obj.x; std::cout << "move constructor \n";}
-    Integer &operator=(const Integer &obj) {x = obj.x;
-	std::cout << "copy assign operator\n";}
-    Integer &operator=(Integer && obj) {x = obj.x;
-	std::cout << "move assign operator\n";}
-    int GetValue() {return x;}
-    void SetValue(int value) { x = value;}
+    Integer() {	len = 0; x = nullptr; std::cout << x << ": default constructor\n";}
+    ~Integer() { if (len > 0) {std::cout << x[0]; } std::cout << ":default destructor\n"; delete[] x;  len = 0; x = nullptr; }
+    Integer(int value) { len = 1; x = new int[len]; x[0] = value; std::cout << x[0] << ": param constructor\n";}
+    Integer(const Integer &other) : len(other.len) { x = new int [len]; std::copy(other.x,other.x+len,x); std::cout << x[0] << ": copy constructor \n";}
+    Integer(Integer &&other) noexcept : len(other.len) {x = other.x; other.len = 0; other.x = nullptr; std::cout << x[0] << ":move constructor \n";}
+    Integer &operator=(const Integer &other) noexcept {
+         if (this != &other) { delete[] x; len=other.len; x = new int [len]; 
+        std::copy(other.x,other.x+len,x); 
+        std::cout << x[0] << ":copy assignment\n"; }
+        return *this;}
+    Integer &operator=(Integer && other) noexcept {
+         if (this != &other) { delete[] x; len=other.len; x = other.x; other.len = 0; other.x = nullptr;
+        std::cout << x[0] << ":move assignment\n"; }
+        return *this;}
 };
-
 Integer Add(const int a, const int b) {
     return Integer(a+b); // this calls param constructor
 }
@@ -285,70 +679,70 @@ int main() {
     // i1(123) calls param constructor
     // i2(i1) calls copy constructor
     // i3 calls default constructor    
-    i3 = i1; // this calls copy assign operator
+    i3 = i1; // this calls copy assignment
     Integer i4 {i1}; // this calls copy constructor
-    i3 = Add(1,2); //When Add() returns, it calls move assign operator
+    i3 = Add(1,2); //Add() calls param constructor. Then Add() returns, it calls move assignment
     Integer i5(std::move(i3)); // default/move constructors are called
     return 0;
 }
 ```
 - If copy constructors are commented out, the compile will fail
-    - Rule of 5
-    - The above constructors are same as `Integer(const Integer &obj) = default;` as there is no pointer member data
+  - Rule of 5
+  - The above constructors are same as `Integer(const Integer &obj) = default;` as there is no pointer member data
 - Rule of 0
-    - If a class doesn't have ownership semantics, do not provide any of Rule of 5
-    - Compiler will decide
-        - User defined function may conflict
+  - If a class doesn't have ownership semantics, do not provide any of Rule of 5
+  - Compiler will decide
+    - User defined function may conflict
 - Custom copy constructor will delete the default move constructor and operator
-    - ? 
-    - To use move constructor/operator, the custom move constructor/operator must be made
+  - ? 
+  - To use move constructor/operator, the custom move constructor/operator must be made
 - parameterized constructor CANNOT use default/delete
 
-### 57. Copy elision
+### 77. [Deprecated] Copy elision
 - `intClass a = 3` can be recognized as `intClass a = intClass(3)`
-    - This will call move constructor
-    - Intermediate constructor will not be used
-    - **Return value optimization**
+  - This will call move constructor
+  - Intermediate constructor will not be used
+  - **Return value optimization**
 
-### 58. std::move
+### 78. [Deprecated] std::move (C++11)
 - std::move(x): a syntactic sugar of `static_cast<Myclass&&>(x)`
 
 ## Section 6: Operator Overloading
 
-### 60. Operator overloading - part I
+### 80. Operator overloading - part I
 - Custom implementation for primitive operators
 - Allows usage of user-defined objects in mathematical expressions
 - Overloaded as functions but provides a convenient notation
 - Implemented as member or global functions
 - Usage: `<ret> operator <#> (<arguments>)`
-    - `Integer &operator=(const Integer &obj) {}`
+  - `Integer &operator=(const Integer &obj) {}`
 - Number of arguments
-    - For global functions, same no. of arguments as the operands is required
-    - For member functions,
-        - Binary operator will require only one explicit argument
-        - Unary operator will not require any argument
+  - For global functions, same no. of arguments as the operands is required
+  - For member functions,
+    - Binary operator will require only one explicit argument
+    - Unary operator will not require any argument
 - Operator overloading is a **syntatic sugar** of functions
 - postfix operator needs `int` argument type
-    - Ref: https://docs.microsoft.com/en-us/cpp/cpp/increment-and-decrement-operator-overloading-cpp?view=msvc-170
-    - `Integer &operator++();` : prefix increment like ++obj
-    - `Integer operator++(int);` : postfix increment like obj++
-        - postfix increment requires a temporary object and this is why prefix increment is more efficient
-        - Ref: https://stackoverflow.com/questions/24901/is-there-a-performance-difference-between-i-and-i-in-c
+  - Ref: https://docs.microsoft.com/en-us/cpp/cpp/increment-and-decrement-operator-overloading-cpp?view=msvc-170
+  - `Integer &operator++();` : prefix increment like ++obj
+  - `Integer operator++(int);` : postfix increment like obj++
+    - postfix increment requires a temporary object and this is why prefix increment is more efficient
+    - Ref: https://stackoverflow.com/questions/24901/is-there-a-performance-difference-between-i-and-i-in-c
 
-### 61. Operator overloading - part II
+### 81. Operator overloading - part II
 - For `a=a`, address checking mechanism is necessary for `operator=`
 
-### 62. Operator overloading - part III
+### 82. Operator overloading - part III
 - standard-out: `std::cout << a;`
 ```cpp
-std::ostream & operator << (std::ostream &out, const Integer &a) {
+friend std::ostream & operator << (std::ostream &out, const Integer &a) {
     out << a.GetValue();
     return out;
 }
 ```
 - standard-in: `std::cin >> a;`
 ```cpp
-std::istream & operator >> (std::istream &inp, Integer &a) {
+friend std::istream & operator >> (std::istream &inp, Integer &a) {
     int x;
     inp >> x;
     a.SetValue(x);
@@ -359,48 +753,310 @@ std::istream & operator >> (std::istream &inp, Integer &a) {
 void operator()() { ... }
 ```
 
-### 63. Operator overloading - part IV
-- Use `friend` to access member data (?)
+### 83. Operator overloading - part IV
+- Why "<<" or ">>" needs `friend` while `void()()` doesn't:
+  - "*this" (object itself) is firt (left-hand) parameter
+  - "std::cout" is located on the left side of "<<" or ">>"
+  - Therefore, we define "<<" or ">>" as a free or non-member function
 
-### 64. Operator overloading - part V
+### 84. Operator overloading - part V
 - Overloading `->` and `*`
 - May add a class with destructor
-    - Allows automatic memory deallocation when out-of scope
-    - This is how **smart pointer** works
+  - Allows automatic memory deallocation when out-of scope
+  - This is how **smart pointer** works
 
-### 65. Operator overloading - part VI
+### 85. Operator overloading - part VI
 
-### 66. Operator overloading - part VII
+### 86. Overloading operator []
+```cxx
+#include<iostream>
+#include<string>
+class Person {
+   std::string m_Name {};
+public:
+  Person(const char *input) : m_Name(input) {}
+  std::string GetValue() {return m_Name;}
+  friend std::ostream & operator << (std::ostream &out, const Person &a){
+    out << a.m_Name;
+    return out;
+  }
+  void operator()() { std::cout << "function call operator() \n"; }
+  char& operator[](size_t index) {   return m_Name[index];  }
+  const char& operator[](size_t index) const { return m_Name[index]; }
+}; 
+int main() {
+  Person p1{"Jane"};
+  Person p2 = p1;
+  std::cout << p2 << std::endl; // Jane
+  p1();                         // function call operator() 
+  p1[0] = 'x';
+  std::cout << p1 << std::endl; // xane
+  return 0;
+}
+```
 
-### 67. Type conversion - part I
+### 87. Function Call Operator
+```cxx
+#include<iostream>
+#include<string>
+class Person {
+   std::string m_Name {};
+public:
+  Person(const char *input) : m_Name(input) {}
+  std::string GetValue() {return m_Name;}
+  friend std::ostream & operator << (std::ostream &out, const Person &a){
+    out << a.m_Name;
+    return out;
+  }
+  std::string operator()(std::size_t i, std::size_t j) { return m_Name.substr(i,j-i+1);}
+  const std::string operator()(std::size_t i, std::size_t j) const { return m_Name.substr(i,j-i+1);}
+  char& operator[](size_t index) {   return m_Name[index];  }
+  const char& operator[](size_t index) const { return m_Name[index]; }
+}; 
+int main() {
+  Person p1{"Jane"};
+  Person p2 = p1;
+  std::cout << p2 << std::endl;      // Jane
+  std::cout << p1(1,2) << std::endl; // an
+  p1[0] = 'x';
+  std::cout << p1 << std::endl;      // xane
+  return 0;
+}
+```
+- Why [] overloading uses char& while () overloading doesn't use &?
+  - `p1[0] = 'x'` requires left-operand as `p1[0]` is used as L-value
+- If the code doesn't have `p1[0] = 'x'`, [] operator can be declared as R-value:
+```cxx
+  char operator[](size_t index) {   return m_Name[index];  }
+  const char operator[](size_t index) const { return m_Name[index]; }
+```  
+
+### 88. Multidimensional operator [] (C++23)
+- Traditionally operator []  accepts only one argument
+- C++23 introduces multidimensional operator [] and it can accept multiple arguments
+
+### 89. Static operator() (C++23)
+- In tradional operator(), *this pointer is passed while not used
+- For stateless function objects (no member data is used) and lambdas, static operator() can remove *this pointer and save registers
+  - Avoids overhead
+  - Static member data can be used
+```cxx
+struct isEven{
+    int data{2};
+    static bool operator()(int x) { return x%2 == 0; }    
+};
+```
+
+### 90. Static operator[] (C++23)
+
+### 91. Operator overloading - part VII
+- Rules
+  - Associativity, precedence, & arity (operand count) does not change
+  - Operator functions should be non-static
+    - Except for new and delete
+  - One arguement should be user defined type
+  - Global overload if first operand is primitive type
+  - Not all operators can be overloaded: . ? .* sizeof
+  - Cannot define new operators
+  - Overloaded for conventional behavior only
+
+### 92. Type conversion - part I (basics)
 - C-style casting is not recommended : `(float) a`
-    - Type check is not done
+  - Type check is not done
 - `static_cast<float> (a)`
 - `reinterpret_cast` might be done b/w different types (int->char)
 - `const_cast` ?
 
-### 68. Type conversion - part II
+### 93. Type conversion - part II (primitive to user type)
 - Compiler may convert initialization parameter implicitly
-    - `Integer i1 = 3;`
-    - To avoid such implicit conversion, use `explicit` keyword for the parameterized constructor
-        - `explicit Integer(int value) { ... }`
+  - `MyInt obj2 = 456;`
+  - To avoid such implicit conversion, use `explicit` keyword for the parameterized constructor
+    - ` explicit MyInt(int input) : m_data(input) {}`
+    - Now `MyInt obj2 = 456;` doens't work
+- May implement assignment operator for `Integer i1 = 3`
+```cxx
+#include <iostream>
+class MyInt{
+ int m_data {};
+public: 
+ MyInt() {}
+ explicit MyInt(int input) : m_data(input) {} // disables MyInt Obj2 = 456;
+ MyInt &operator=(int input) noexcept{ m_data = input; return *this;} // Overrides assignment
+ friend std::ostream & operator << (std::ostream &out, const MyInt &a) {
+    out << a.m_data;
+    return out;
+}
+};
+int main(){
+  MyInt obj1 {123};
+  //MyInt obj2 = 456; // This is a creation, not assignment
+  MyInt obj2;
+  obj2 = 456; // This is an assignment
+  std::cout << obj1 << std::endl;
+  std::cout << obj2 << std::endl;
+  return 0;
+}
+```
 
-### 69. Type conversion - part III
+### 94. Type conversion - part III (User to primitive type)
 - Type conversion operator
-    - `operator <type> ()`
-        - `operator int() { return x; }`
-    - No argument/No return type
-    - Now `int x = i6;` is allowed
+  - `operator <type> ()`
+    - `operator int() { return x; }`
+  - No argument/No return type
+  - Now `int x = i6;` is allowed
 - To avoid implicit conversion, may use `explicit` keyword
-    - `explicit operator int() { return x; }`
-    - Now `int x = static_cast<int>(i6);` is allowed
+  - `explicit operator int() { return x; }`
+  - Now `int x = static_cast<int>(i6);` is allowed
+```cxx
+#include <iostream>
+class MyInt{
+ int m_data {};
+public: 
+ MyInt() {}
+ explicit MyInt(int input) : m_data(input) {}
+ MyInt &operator=(int input) noexcept{ m_data = input; return *this;}   
+ explicit operator int() {return m_data;} // int overloading. Note that 
+ friend std::ostream & operator << (std::ostream &out, const MyInt &a) {
+    out << a.m_data;
+    return out;
+}
+};
+int main(){
+  MyInt obj1 {123};
+  MyInt obj2;
+  obj2 = 456; // This is an assignment
+  int x = 4;
+  //x = obj2; not working
+  x = static_cast<int>(obj2); // now working
+  std::cout << obj1 << std::endl;
+  std::cout << obj2 << std::endl;
+  std::cout << x << std::endl;
+  return 0;
+}
+```
 
-### 70. Initialization vs. assignment & member initialization list
+### 95. Type conversion - Part IV (User defined to user defined)
+- Add operator overloading function or assignment overloading as shown above
+
+### 96. Initialization vs. assignment & member initialization list
 - Initialization list (calls parameterized constructor) is preferred than assignment as assignment has more function calls (default constructor + assignment operator)
 
-## Section 7: Memory Management - Part II
+## Section 7: Three-way Comparison Operator (Spaceship operator) (C++20)
 
-### 71. Raw pointers
+### 97. Comparisons
+- < > <= >= != ==
+- Mixed type may need overloading
+```cxx
+#include <iostream>
+class MyInt{
+ int m_data {};
+public: 
+ MyInt() {}
+ MyInt(int input) : m_data(input) { std::cout <<input << ":param constructor\n";}
+ friend bool operator == (const MyInt &a, const MyInt &b) {
+   return a.m_data == b.m_data;
+ }
+ friend std::ostream& operator<<(std::ostream& out, const MyInt& a) { return out << a.m_data; }
+};
+int main(){
+  MyInt ob1{3}, ob2{6};
+  std::cout << std::boolalpha;
+  std::cout << (ob1 == ob2) << std::endl;
+  std::cout << (ob2 == 6) << std::endl;
+  std::cout << (6 == ob2) << std::endl;
+  return 0;
+}
+```
+
+### 98. Three-way Comparison (operator <=>)
+- Since C++20
+- Also called spaceship operator
+- Can be manually defined or generatedy by the compiler using `=default`
+- Performs a lexicographical comparison b/w the elements of the type
+- Syntax: `auto operator <=> (const T &rhs) const = default;`
+  - Requires <compare> header
+```cxx
+#include <iostream>
+class MyInt{
+ int m_data {};
+public: 
+ MyInt() {}
+ MyInt(int input) : m_data(input) { std::cout <<input << ":param constructor\n";}
+ auto operator <=> (const MyInt &) const = default;
+};
+int main(){
+  MyInt ob1{3}, ob2{6};
+  std::cout << std::boolalpha;
+  std::cout << (ob1 == ob2) << std::endl;
+  std::cout << (ob1 != ob2) << std::endl;
+  std::cout << (ob1 < ob2) << std::endl;
+  std::cout << (ob1 > ob2) << std::endl;  
+  std::cout << (ob1 >= ob2) << std::endl;
+  std::cout << (ob1 <= ob2) << std::endl;
+  return 0;
+}
+```
+
+### 99. Default Member-wise Comparison
+- If member data are primitive or arrays of primitive then vakyes are compared
+- If member data are pointers, then addresses will be compared
+
+### 100. Rewritten Expressions
+- Since C++20
+- Compilers may rewrite comparison operators 
+- `x@y` is transformed to `(x<=>y)@0` or to `0 @(y<=>x)`
+
+### 101. Synthesized Expressions
+- For member operators, the first argument must be the class type
+- For non-class types, the operator must be overloaded separately for that type or as global operator
+- `x@obj` is transformed to `0 @(obj<=>x)`
+  - obj is the object of the class
+  - x refers to any other type
+
+### 102. Equality Operator
+- operator== is auto-generated when operator<=> is =default
+- If operator<=> is implemeneted manually, operator== is not auto-generated
+
+### 103. Comparison Categories
+- std::strong_ordering: equal values are indistinguishable, values can be ordered - e.g. int
+- std::weak_ordering: equivalent values may be different, values can be ordered - e.g. case-sensitive strings
+- std::partial_ordering: equal values may be distinguisable, values may have no ordering - e.g., floating point types
+- Possible results are less, equal, greater, equivalent or unordered and can be compared with 0
+
+### 104. User-Defined Operators
+
+### 105. Using Legacy Operators with operator <=>
+```cxx
+#include <iostream>
+#include <cstring>
+class Person{
+ char m_data[4];
+public: 
+ Person() {}
+ Person(const char * input) {std::strcpy(m_data,input);}
+ auto operator <=> (const Person &rhs) const {
+ if (m_data == rhs.m_data) return std::strong_ordering::equal;
+ if (m_data < rhs.m_data) return std::strong_ordering::less;
+ return std::strong_ordering::greater;
+ }
+ auto operator==(const Person &rhs) const { return m_data == rhs.m_data; }
+};
+int main(){
+  Person s1{"abc"}, s2{"abf"};
+  std::cout << std::boolalpha;
+  std::cout << (s1 == s2) << std::endl;
+  std::cout << (s1 != s2) << std::endl;
+  std::cout << (s1 < s2) << std::endl;
+  std::cout << (s1 > s2) << std::endl;  
+  std::cout << (s1 >= s2) << std::endl;
+  std::cout << (s1 <= s2) << std::endl;
+  return 0;
+}
+```
+
+## Section 8: Memory Management - Part II
+
+### 106. Raw pointers
 - Q: factory function?
 - Some good practice
 ```cpp
@@ -411,7 +1067,7 @@ p = nulltpr; // clean the addres it is pointing
 ```
 - Raw pointer work OK but smart pointer is recommended as it will prevent memory leak
 
-### 72. std::unique_ptr
+### 107. std::unique_ptr
 - Cannot be copied
 - To send the unique pointer as an argument, use std::move
 ```cpp
@@ -442,13 +1098,13 @@ int main() {
 }
 ```
 
-### 73. Sharing Pointers
+### 108. Sharing Pointers
 - When multipe pointers share a pointer from a different class
 - Need to deallocate one by one in the end
 
-### 74. Sharing std::unique_ptr
+### 109. Sharing std::unique_ptr
 
-### 75. std::shared_ptr
+### 110. std::shared_ptr
 - Increments as it is shared again
 ```cpp
 class Employee{
@@ -473,7 +1129,7 @@ int main() {
 ```
 - To remove shared ptr, use `p=nullptr;` or `p.reset()`
 
-### 76. Weak ownership
+### 111. Weak ownership
 - When using shared_ptr:
 ```cpp
 class Employee{
@@ -496,13 +1152,13 @@ int main() {
     return 0;
 }
 ```
-    - Even though the memory of `p` at main is deallocated, the memory within Employee objects are not deallocated until the end
+  - Even though the memory of `p` at main is deallocated, the memory within Employee objects are not deallocated until the end
 
-### 77. std::weak_ptr internals
+### 112. std::weak_ptr internals
 - A weak pointer must be defined from a shared pointer
-    - It referes the control object (count number) of the shared pointer
-    - We check if the weak pointer is expired or not
-    - When valid, use `.lock()` to retun the shared pointer
+  - It referes the control object (count number) of the shared pointer
+  - We check if the weak pointer is expired or not
+  - When valid, use `.lock()` to retun the shared pointer
 ```cpp
 class Employee{
     std::weak_ptr<Integer> m_pInteger{};
@@ -536,27 +1192,91 @@ int main() {
 }
 ```
 
-### 78. Circular References
+### 113. Circular References
 - If shared_ptr uses circular reference of classes, destructor may not work
-    - Using weak poiners could be a solution
-    - Not necessary to replace all shared_ptr into weak_ptr. Only one side may need weak_ptr
+  - Using weak poiners could be a solution
+  - Not necessary to replace all shared_ptr into weak_ptr. Only one side may need weak_ptr
 
-### 79. Deleter
+### 114. Deleter
 
-### 80. Dynamic arrays
+### 115. Dynamic arrays
 - std::unique_ptr can handle dynamic arrays but STL is recommended
 
-### 81. Make functions
+### 116. Make functions
 - `auto p = std::make_unique<Integer> (3);` is equivalent to `std::unique_ptr<Integer> p{GetPointer(3)};`
 - `auto e1 = std::make_shared<Employee>();` is equivalent to `std::shared_ptr<Employee> e1 {new Employee{}};`
 
-## Section 8: More C++ goodies
+## Section 9: Useful C++ Facilities
 
-### 82. Enums - Part I
+### 117. Deprecated & Removed features in C++17
+- Removed features
+  - register keyword: a hint that specifies the variable should be stored in a register
+  - Exception specifications: replaced by noexcept
+  - operator++ on boolian variables
+  - Trigraphs: 7-bit ASCII from old keyboards(?)
+  - auto_ptr: replace with uniq_ptr
+  - Library Functions: std::random_shuffle, std::unary_function, std::ptr_fun, std::bind1st, ...
+
+### 118. Changines in C++17
+- Direct list initialization with auto
+  - For one element, auto deduces from that element
+  - For multiple elements, it will be ill-formed
+```cxx
+auto a{1};     // int
+auto b{1,2};   // ill-formed
+auto c = {1};  // std::initializer_list
+auto d = {1,2};// std::initializer_list
+```  
+- static_assert
+  - Evaluated at compile time
+  - When false, the compiler halt compilation
+  - No runtime overhead
+  - Constant expression only
+  - For runtime, use `assert()` from <cassert>
+  - Since C++17, no message is allowed
+```cxx
+int main() {
+  static_assert(sizeof(void*) == 8, "Not 64bit architecture"
+);
+  static_assert(sizeof(int) == 4);
+  return 0;
+}
+```
+- Different begin & end types on range-based for loop
+  - Begin iterator and end iterator might be different data type
+
+### 119. Expressions Evaluation Order (C++17)
+- Regarding: ``std::cout << a() << b() << c() ;`
+  - a() or << is executed first?
+  - Actually this example has same results for C++11 or C++17
+  - Since C++17, one subexpression must finish completely (including its side effects) before another begins
+```cxx
+#include<iostream>
+#include<string>
+class Person {
+   std::string m_Name {};
+public:
+  Person(const char *input) : m_Name(input) {}
+  friend std::ostream & operator << (std::ostream &out, const Person &a){
+    out << "<<:" << __PRETTY_FUNCTION__ <<  "\n"; 
+    out << a.m_Name;
+    return out;
+  }
+  Person operator()() { std::cout << "():" << __PRETTY_FUNCTION__ <<  "\n"; return *this;}
+}; 
+int main() {
+  Person a{"Jane"}, b{"Cindi"}, c{"Mary"};
+  std::cout << a() << b() << c() << std::endl;
+  return 0;
+}
+```
+- a() -> << -> b() -> << -> c() -> <<
+
+### 120. Enums - Part I (Basics)
 - Enumerator is converted into unsized integer but integer is not convereted into Enumerator
 - Start from zero
 
-### 83. Enums - Part II (Scoped Enums since C++11)
+### 121. Enums - Part II (Scoped Enums since C++11)
 - `enum Color {RED, GREEN, BLUE};`: 0,1,2
 - `enum Color {RED=4, GREEN, BLUE};`: 4,5,6
 - `enum Color : char {RED='c', GREEN, BLUE};`: ASCII number of c,d,e
@@ -568,7 +1288,54 @@ Color c = Color::RED;
 ```
 - But scoped Enums needs static_cast<int>() to std::cout
 
-### 86. Assignment 1
+### 122. using Enum (C++20)
+```cxx
+#include<iostream>
+enum class Color : int {RED=3, GREEN, BLUE};
+int main() {
+  Color c = Color::GREEN;
+  {
+   using enum Color;
+   Color d = GREEN; // now we skip the namespace
+   std::cout << (c == d) << std::endl;
+  }
+  return 0;
+}
+```
+
+### 126. String streams
+- std::stringstream: read/write
+- std::istringstream: read only
+- std::ostringstream: write only
+
+### 127. Raw string literals (C++11)
+- `\` is a tap and `\n` is a new line
+  - `"C:\TEMP\newfile.txt"` => `"C:\\TEMP\\newfile.txt"`
+  - Or as a Raw String `R"(C:\TEMP\newfile.txt)"`
+  - Use Raw string for path/directory or file names
+- Using customized delimiter for complex string (C++17)
+```cpp
+#include<iostream>
+#include<string>
+int main() {
+  std::cout << std::string("C:\temp\newfile.txt") << std::endl;
+  std::cout << std::string("C:\\temp\\newfile.txt") << std::endl;
+  std::cout << std::string(R"(C:\temp\newfile.txt)") << std::endl;
+  std::cout << std::string(R"MSG(C:\temp\newfile.txt)MSG") << std::endl;  
+  return 0;
+}
+```
+```bash
+$ g++ -std=c++17 118_rawstring/main.cc 
+$ ./a.out 
+C:	emp
+ewfile.txt
+C:\temp\newfile.txt
+C:\temp\newfile.txt
+C:\temp\newfile.txt
+```
+
+### 131. Assignment 1
 ```cpp
 #include <iostream>
 #include <string>
@@ -593,12 +1360,7 @@ int main(){
 }
 ```
 
-### 87. String streams
-- std::stringstream: read/write
-- std::istringstream: read only
-- std::ostringstream: write only
-
-### 88. Assignment 2
+### 132. Assignment 2
 ```cpp
 #include <iostream>
 #include <string>
@@ -626,17 +1388,17 @@ int main(){
 ```
 - Compare the return value with `std::string::npos` to see if the location is found or not
 
-### 89. User-Defined literals
+### 128. User-Defined literals
 - A literal is a fixed value that appears directly in the code
-    - 14u: unsized integer
-    - 621l: long integer
-    - 3.14f: float
-    - 1'000'000: 1million since C++14
-    - ref: https://en.cppreference.com/w/cpp/language/integer_literal
+  - 14u: unsized integer
+  - 621l: long integer
+  - 3.14f: float
+  - 1'000'000: 1million since C++14
+  - ref: https://en.cppreference.com/w/cpp/language/integer_literal
 - User defined literals
-    - `31.2_F` or `31.2_C` as Fahrenheit or Celsius
-    - Needs underscore in the beginning
-    - Literal operator functions cannot be member functions. Global functions only
+  - `31.2_F` or `31.2_C` as Fahrenheit or Celsius
+  - Needs underscore in the beginning
+  - Literal operator functions cannot be member functions. Global functions only
 ```cpp
 #include<iostream>
 class Distance {
@@ -660,22 +1422,22 @@ int main() {
 }
 ```
 - `double` is not supported: https://stackoverflow.com/questions/16596864/c11-operator-with-double-parameter
-    - `long double` works OK
-    - `1600.0_meter` works but not `1600_meter`
-        - Must be double
+  - `long double` works OK
+  - `1600.0_meter` works but not `1600_meter`
+    - Must be double
 - Note `d0{32.0_mi}`, not `d0()`. This uses the initialization list
 - Q: Is this really useful? What if a class requires multiple argument like `d0{10.0_mi, 3.1_km}`, can the  user-defined literal work?
 
-### 90. Constant Expressions - constexpr
+### 133. Constant Expressions - constexpr
 - Since C++11
 - Represents an expression that is constant
 - Can be evaluated at compile time
-    - In other words, must be obvious to the compiler
+  - In other words, must be obvious to the compiler
 - Constant exprssion function rules
-    - Should accept and return literal type only: void, scalar of int, float, char, references, ...
-    - Only one return is allowed at C++11
-        - C++14 allows conditional multiple return
-    - Implicitly inlined -> Use constexpr function in the header files only
+  - Should accept and return literal type only: void, scalar of int, float, char, references, ...
+  - Only one return is allowed at C++11
+    - C++14 allows conditional multiple return
+  - Implicitly inlined -> Use constexpr function in the header files only
 ```cpp
 #include <iostream>
 constexpr int GetNumber() { return 123; }
@@ -692,11 +1454,134 @@ int main() {
 }
 ```
 
-### 91. std::initializer_list(C++11)
+### 134. Literal Type - constexpr - II
+```cxx
+#include <iostream>
+class Point {
+  int m_x, m_y;
+public:
+  constexpr Point (int x, int y) : m_x{x},m_y{y} {}
+  constexpr int GetX() const {return m_x;}
+  constexpr int GetY() const {return m_y;}
+};
+int main() {
+  constexpr Point a1(123,456);
+  auto x = a1.GetX();          // evaluated at runtime
+  constexpr auto y = a1.GetY();// evaluated at compiletime
+  std::cout << x << " : " << y << std::endl;
+  return 0;
+}
+```
+
+### 136. if constexpr - part I (C++17)
+- Compile-Time if
+  - Allows the condition of an if statement to be evaluated at compile time
+  - Also discards branches of an if statement at compile time
+  - Evaluation condition must be a constant condition
+  - if constexpr can be used inside functions, not outside
+    - Cannot be used globally
+    - Cannot replace preprocessing grammar
+- Sample code
+  - We may print a value from Print() function
+  - In order to print the value when a pointer is loaded, we may print `*value` instead of `value`
+  - For array, we may do for-loop, printing each element 
+```cpp
+#include <iostream>
+#include <type_traits>
+template<typename T>
+void Print(const T& value) {
+  if  (std::is_pointer_v<T>) {
+    std::cout << *value << std::endl;
+  } else if  (std::is_array_v<T>) {
+    for (auto v: value) std::cout << v<< ' ';
+    std::cout << std::endl;
+  } else {
+    std::cout << value << std::endl;
+  }
+}
+int main() {
+  int value {5};
+  Print(value); // will break at *value and for loop
+  Print(&value); // will break at for loop
+  int arr[] = {4,3,2,1}; // this is OK for every condition
+  Print(arr);
+  return 0;
+}
+```
+- This code will not be compiled as some data type (integer, pointer) is not valid in certain conditional statements
+- Injecting `if constexpr`, the compiler will generate binary functions for each conditional statement, overloading different cases of argument types. Other branches are not compiled and invalid evaluation is avoided
+```cpp
+#include <iostream>
+#include <type_traits>
+template<typename T>
+void Print(const T& value) {
+  if constexpr (std::is_pointer_v<T>) {
+    std::cout << *value << std::endl;
+  } else if constexpr (std::is_array_v<T>) {
+    for (auto v: value) std::cout << v<< ' ';
+    std::cout << std::endl;
+  } else {
+    std::cout << value << std::endl;
+  }
+}
+int main() {
+  int value {5};
+  Print(value);
+  Print(&value);
+  int arr[] = {4,3,2,1};
+  Print(arr);
+  return 0;
+}
+```
+
+### 137. if constexpr - part II (C++17)
+```cxx
+#include<iostream>
+int main() {
+  if constexpr (sizeof(void*) == 8) { std::cout << "64bit\n";
+  }
+  else { std::cout << "32bit\n"; // in 64bit OS, this line is not converted into assembly at all as compiler knows that this line is not necessary
+  }
+  return 0;
+}
+```
+
+### 138. C++20 constexpr Features
+- More relaxed restrictions - usage of try/catch, dynamic_cast, typeid, etc
+- Dynamic allocation using new/delete
+- Compile time virtual functions
+- More standard library facilities are now constexpr
+  - Algorithms
+  - Container operations 
+  - Some containers (string, vector, array)
+
+### 139. Immediate Function (consteval) (C++20)
+- consteval
+  - Introduces an immediate function - that must be evaluated at compile time
+  - Supplied arguments must be usable for compile-time evaluation
+  - Doesn't require invocation from a constant expression
+  - Result does not have to be stored in a constexpr variable
+  - Provides stronger guarantee than constexpr
+  - Can invoke constexpr functions
+  - Useful when a computation must be evaluated at compile time
+```cxx
+#include <iostream>
+constexpr int GetN() { return 7; }
+consteval int GetM() { return 9; }
+int main() {
+  constexpr auto i = GetN(); // evaluated at compile time
+  auto j = GetN();           // might be evaluated at run time (?)
+  constexpr auto k = GetM(); // evaluated at compile time
+  auto l = GetM();           // evaluated at compile time
+  std::cout << i << j << k << l << std::endl;
+  return 0;
+```
+
+### 140. std::initializer_list(C++11)
 - Enables a list input of {...} as function arguments
 - Needs to use iterator to loop over the elements of the list
 
-### 93. Assignment III
+### 142. Assignment III
 - Find an integer vector containing the positions of search word in the string
 ```cpp
 #include <iostream>
@@ -731,53 +1616,81 @@ int main() {
 }
 ```
 
-### 94. Union - I
+### 143. Union - I
 - Gives the ability to represent all the members in the same memory
-    - Not saving all of member data simultaneously. Only the newest is valid
+  - Not saving all of member data simultaneously. Only the newest is valid
 - C++11 allows user-defined constructor for Unions
 - Size of the storage is determined by the size of the largest member data
-    - When a member data is updated, other member data will be over-ridden or contaminated
+  - When a member data is updated, other member data will be over-ridden or contaminated
 
-### 95. Union - II
+### 144. Union - II
 
-## Section 9: Object oriented programming
+### 145. I/O Formatting with Manipulators
+- Manipulators
+  - Objects or functions that control how data is displayed in an IO stream
+  - Do not produce output by themselves
+  - Control formatting, number/Boolean representation
+  - Used by inserting directly into a stream using << or >>
+  - Change the stream's state and remain in effect
+  - Require <iomanip> header
+```cxx
+  std::cout << std::boolalpha << std::left << std::setw(20) strv << ' ' << std::fixed << std::setprecision(2) << floatv << ' ' << set::right << std::setw(20) << strvv << ' ' << boolv; 
+```
 
-### 97. Inheritance & Composition
+### 146. Modern I/O Formatting (std::format)(C++20)
+- Does not print to stream; only returns a formatted string
+- Does not modify the state of the stream
+```cxx
+#include <format>
+...
+  auto mystr = std::format("{} {:<20} {:>8.2f} {:<15} {}", intv, strv, floatv, namev, boolv);
+  std::cout << mystr << std::endl;
+```  
+- Since C++23:  
+```  cxx
+#include <print>
+...
+  std::print("{} {:<20} {:>8.2f} {:<15} {}", intv, strv, floatv, namev, boolv);
+```
+
+## Section 10: Object oriented programming
+
+### 149. Inheritance & Composition
 - Composition
-    - Object composed in another object
-    - Represents "has-a" relation
-    - Reuse behavior
+  - Object composed in another object
+  - Represents "has-a" relation
+  - Reuse behavior
 - Inheritance
-    - Class inherits the feature of another class
-    - Reuse & inherit behavior
-    - Represents "is-a" relationship
+  - Class inherits the feature of another class
+  - Reuse & inherit behavior
+  - Represents "is-a" relationship
 
-### 98. Inheritance & Access modifiers
+### 150. Inheritance & Access modifiers
 - Access modifier
-    - private: only accessible from the class
-    - public: accessible anywhere
-    - protected: accessible only to child classes
+  - private: only accessible from the class
+  - public: accessible anywhere
+  - protected: accessible only to child classes
 - Inheritance modifiler
-    - `class Child : <modifier> Base {};`
-    - private: makes all access modifiers of Base as private
-    - protected: public/protected of Base -> protected. Private remains as private
+  - `class Child : <modifier> Base {};`
+  - private: makes all access modifiers of Base as private
+  - protected: public/protected of Base -> protected. Private remains as private
 - Object construction
-    - Constructors execute from base to child
-    - Destructors execute from child to base
+  - Constructors execute from base to child
+  - Destructors execute from child to base
 
-### 99. Project - I (Introduction)
+### 151. Project - I (Introduction)
 - Banking application
-    - Manage accounts
-    - Customer operations : withdrawal, deposit
-    - Admin tasks by the bank
-    - Account class
-        - Member data: name, accno, balance, ...
-        - Member function: deposit, withdraw, transfer, ...
-        - Savings/Checking child class
+  - Manage accounts
+  - Customer operations : withdrawal, deposit
+  - Admin tasks by the bank
+  - Account class
+    - Member data: name, accno, balance, ...
+    - Member function: deposit, withdraw, transfer, ...
+    - Savings/Checking child class
 
-### 100. Project - II
+### 152. Project - II
 - Child class CANNOT access private data of the base class
-    - When child class implements a constructor, it MUST use the constructor of the base class
+  - When child class implements a constructor, it MUST use the constructor of the base class
 ```cpp
 class Account {
 private:
@@ -797,7 +1710,7 @@ public:
   : Account(name, balance), m_Rate(rate) { }
 ```
 
-### 101. Assignment
+### 154. Assignment
 - Add Checking class
 ```cpp
 #include <iostream>
@@ -865,7 +1778,7 @@ int main() {
 }
 ```
 
-### 102. Project - III
+### 155. Project - III
 - For Withdraw() function in Checking class, we can re-use the member function of the base class
 ```cpp
 void Withdraw(float balance) {
@@ -877,73 +1790,73 @@ void Withdraw(float balance) {
   }
 ```
 - Inheriting constructor since C++11
-    - In the constructor of Checking class, `Checking(const std::string &name, float balance): Account{name, balance} {}` can be replaced with `using Account::Account;`, invoking the constructor of the base class
-    - Savings account cannot use this method as it has one more argument
-    - `objdump -d a.out -C > de-mangle.log` can confirm that `Checking::Account` actually calls `Account::Account`
-```assembly
+  - In the constructor of Checking class, `Checking(const std::string &name, float balance): Account{name, balance} {}` can be replaced with `using Account::Account;`, invoking the constructor of the base class
+  - Savings account cannot use this method as it has one more argument
+  - `objdump -d a.out -C > de-mangle.log` can confirm that `Checking::Account` actually calls `Account::Account`
+```asm
     00000000000012ea <Checking::Account(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, float)>:
 ...
     1318:	e8 35 fe ff ff       	callq  1152 <Account::Account(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, float)>
 ```
 
-### 103. Project - IV
+### 156. Project - IV
 - Virtual keyword: prevents the member function of the base class from working instead of the functions of the derived class
 - Polymorphism: Let compiler know the base class only. Appropriate mapping to the derived class is done later.
 
-### 104. Project - V
+### 157. Project - V
 - Polymorphism
-    - Different forms of the function are provided
-    - The call is resolved at compile time or runtime
-        - Ref: https://www.geeksforgeeks.org/polymorphism-in-c/
-        - Runtime polymorphism or dynamic binding
-            - Implemented through virtual mechanism
-        - Compile time polymorphism or static binding
-            - Achieved through function/operator overloading
-            - Only through pointers or references
+  - Different forms of the function are provided
+  - The call is resolved at compile time or runtime
+    - Ref: https://www.geeksforgeeks.org/polymorphism-in-c/
+    - Runtime polymorphism or dynamic binding
+      - Implemented through virtual mechanism
+    - Compile time polymorphism or static binding
+      - Achieved through function/operator overloading
+        - Only through pointers or references
 - Vtable & Vptr
-    - Virtual table keeps the address of virtual functions
-        - An array of pointers
-    - Virtual pointer is generated by the compiler and points the virtual function in the virtual table
+  - Virtual table keeps the address of virtual functions
+    - An array of pointers
+  - Virtual pointer is generated by the compiler and points the virtual function in the virtual table
 
-### 105. Project - VI
+### 158. Project - VI
 - When destructed, the destructor of Checking -> Account is executed accordingly
 - But when `Account *acc04 = new Checking {"John", 10.}; delete acc04;`, the destructor of checking will not be invoked. This is why **the destructor of the base class MUST be `virtual`**
 
-### 106. Project - VII
+### 159. Project - VII
 - `final` keyword: prevents a class from becoming a base class
-    - `class Abc final {...};`
-    - When tried to load, the compiler will yield an error message
+  - `class Abc final {...};`
+  - When tried to load, the compiler will yield an error message
 - `override`: with `virtual` keyword in the base class, let derived class override the member function
-    - If the member function of the base class doesn't have `virtual` keyword, compile error will appear
-    - Example:
-        - In the base class: `virtual float GetInterestRate() const {return m_Rate;}`
-        - In the derived class: `float GetInterestRate() const override {return m_Rate;}`
-            - `float GetInterstRate() override const {}` doesn't work. It breaks the signature (shape) of the fuction
+  - If the member function of the base class doesn't have `virtual` keyword, compile error will appear
+  - Example:
+    - In the base class: `virtual float GetInterestRate() const {return m_Rate;}`
+    - In the derived class: `float GetInterestRate() const override {return m_Rate;}`
+      - `float GetInterstRate() override const {}` doesn't work. It breaks the signature (shape) of the fuction
 - `override final`
-    - Will disable the override by next derived classes
-    - Ref: https://www.cppstories.com/2021/override-final/
-    - In the base class `virtual void doSomething();`
-    - In the first derived class `void doSomething() override final;`
-    - In the next derived class `void doSomething() override;`=>This will yield compiler error
+  - Will disable the override by next derived classes
+  - Ref: https://www.cppstories.com/2021/override-final/
+  - In the base class `virtual void doSomething();`
+  - In the first derived class `void doSomething() override final;`
+  - In the next derived class `void doSomething() override;`=>This will yield compiler error
 
-### 107. Project - VIII
+### 160. Project - VIII
 - Upcasting: cast the derived class into the base class
-    - `Checking ch; Account *p = &ch;`
-    - Automatically done
+  - `Checking ch; Account *p = &ch;`
+  - Automatically done
 - Downcast: cast the base class into a derived class
-    - `Checking pch = static_cast<Checking*> (p)`
-    - Needs manual casting
+  - `Checking pch = static_cast<Checking*> (p)`
+  - Needs manual casting
 - Object slicing
-    - A situation in which the compiler deliberately removes some part of an object
-    - Occurs when child class object is assigned to a concrete base class object
-    - ` Account a; Savings s; a = s`
+  - A situation in which the compiler deliberately removes some part of an object
+  - Occurs when child class object is assigned to a concrete base class object
+  - ` Account a; Savings s; a = s`
 
-### 108. Project - IX
+### 161. Project - IX
 - How to use the method of a derived class in the base class?
 - Even though downcast may work, there is no gaurantee that it will point the correct function
 - `typeid()`
-    - For non-polymorphic object, it works at compile-time
-    - For polymorphic, works at run-time
+  - For non-polymorphic object, it works at compile-time
+  - For polymorphic, works at run-time
 ```cpp
 int main() {
   Checking acc03("Bob",1000.00f);
@@ -959,7 +1872,7 @@ int main() {
 }
 ```
 
-### 109. Project - X
+### 162. Project - X (dynamic_cast operator)
 - Using `dynamic_cast` instead of `typeid()`
 ```cpp
 int main() {
@@ -974,27 +1887,24 @@ int main() {
   return 0;
 }
 ```
-- `s` is returned as nullptr
-	- Checking object cannot be down-casted into Savings object
 - `dynamic_cast` works for reference too
-    - `dynamic_cast<Savings&>(p)`
-    - But nullptr is not returned when failed. Instead, it will throw an error. May use try/catch
-- Employs overhead in the class object instantiaion. typeid() might be preferred
+  - `dynamic_cast<Savings&>(p)`
+  - But nullptr is not returned when failed. Instead, it will throw an error. May use try/catch
 
-### 110. Abstract class
+### 163. Abstract class
 - Pure virtual
-    - Disables the member function to be activated
-    - Makes the base class as abstract - cannot be instantiated
-        - But a pointer or a reference still works
-    - Use `pure specifier` as `= 0` for the base member function
+  - Disables the member function to be activated
+  - Makes the base class as abstract - cannot be instantiated
+    - But a pointer or a reference still works
+  - Use `pure specifier` as `= 0` for the base member function
 - Abstract class
-    - At least one pure virtual function
-    - Can contain member data, non-virtual function, ...
-    - Cannot be instantiated but used as a pointer or a reference
-    - Establishes a contract with clients
-        - Contract: checkable interfaces for SW components 
-        - Ref: https://www.modernescpp.com/index.php/c-core-guidelines-a-detour-to-contracts
-    - Used for creating interface
+  - At least one pure virtual function
+  - Can contain member data, non-virtual function, ...
+  - Cannot be instantiated but used as a pointer or a reference
+  - Establishes a contract with clients
+    - Contract: checkable interfaces for SW components 
+    - Ref: https://www.modernescpp.com/index.php/c-core-guidelines-a-detour-to-contracts
+  - Used for creating interface
 ```cpp
 #include <iostream>
 class Document {
@@ -1016,7 +1926,7 @@ int main() {
 }
 ```
 
-### 111. Multiple inheritance
+### 164. Multiple inheritance
 - Diamond inheritance
 ```
       A
@@ -1026,11 +1936,22 @@ int main() {
       D
 ```
 - Constructor of D may invoke of the constructor A twice
-    - In B and C, must use `virtual public A` instead of `public A`    
+  - In B and C, must use `virtual public A` instead of `public A`    
 
-## Section 10: Exception handling
+## Section 11: Diagonstics in Modern C++
 
-### 112. Exception Handling - part I
+### 165. assert Macro - I
+### 166. assert Macro - II
+### 167. Compile-time Assertion (static_assert)
+
+### 168. std::optional - part I
+- Why we need this: https://devblogs.microsoft.com/cppblog/stdoptional-how-when-and-why/
+
+### 169. std::optional - part II
+
+### 170. std::optional - part III
+
+### 176. Exception Handling - part I (Basics)
 - Mechanism to handle errors in programs that occur at runtime
 - These errors are called exceptions
 - Exist outside of the normal functioning of the program
@@ -1038,14 +1959,14 @@ int main() {
 - If not handled, the program crashes
 - Cannot be ignored, unlike C error handling (retunr 0 or -1)
 - Mechanism
-    - try
-        - Testing code
-    - throw
-        - Exception from the try block
-        - Exception is an object that is constructed in throw statement
-    - catch
-        - Handler that cathes the exception block
-        - Multiple cat blocks can exist
+  - try
+    - Testing code
+  - throw
+    - Exception from the try block
+    - Exception is an object that is constructed in throw statement
+  - catch
+    - Handler that cathes the exception block
+    - Multiple cat blocks can exist
 ```cpp
 #include <iostream>
 #include <vector>
@@ -1067,7 +1988,7 @@ int main() {
 }
 ```
 
-### 113. Exception Handling - part II
+### 177. Exception Handling - part II (Multiple Catch Blocks)
 ```cpp
 #include <iostream>
 #include <vector>
@@ -1099,17 +2020,17 @@ int main() {
     std::cout << "no identity of exception " << std::endl;
   }
   return 0;
-}
+5}
 ```
 - All of exception is inherited from std::exception and  `catch (std::exception &ex) {    std::cout << "error_message IS : " << ex.what() << std::endl;  }` might be located in the end of catch block
 - `catch (...) {    std::cout << "no identity of exception " << std::endl;  }` can catch anything but it doesn't tell any details of the exception caught. Not recommeded to use
 
-### 114. Exception Handling - Part III
+### 178. Exception Handling - Part III (Stack unwinding)
 - Stack unwinding
-    - When exception is caught, local object which was created on stack will be destructed using the destructor
-    - If an object is created on heap, memory deallocation is not done and memory leak will happen
-        - **Use smart pointer instead of a raw pointer**
-        - Or use std::vector
+  - When exception is caught, local object which was created on stack will be destructed using the destructor
+  - If an object is created on heap, memory deallocation is not done and memory leak will happen
+    - **Use smart pointer instead of a raw pointer**
+    - Or use std::vector
 ```cpp
 #include <iostream>
 #include <memory>
@@ -1138,9 +2059,9 @@ int main() {
 }
 ```
 
-### 115. Exception Handling - Part IV
+### 179. Exception Handling - Part IV (Nested exceptions)
 - Nested exception
-    - std::vector<bool> does not obey the standard container rules : https://stackoverflow.com/questions/34079390/range-for-loops-and-stdvectorbool
+  - std::vector<bool> does not obey the standard container rules : https://stackoverflow.com/questions/34079390/range-for-loops-and-stdvectorbool
 ```cpp
 #include <iostream>
 #include <vector>
@@ -1173,49 +2094,22 @@ int main() {
 }
 ```
 
-### 116. Exception handling - Part V
+### 180. Exception handling - Part V (Constructor & Destructor)
 - If an error is to be thrown from a constructor, raw pointers must be avoided as member data
-    - The destructur will not be invoked
+  - The destructur will not be invoked
 - Use STL or smart pointers
 
-### 117. Exception handling - Part VI
+### 181. Exception handling - Part VI (noexcept keyword in C++11)
 - noexcept
-    - Applied to functions
-    - Indicates the function does not throw exceptions
-    - Compiler can do optimization on such functions
-    - An exception from such functions will terminate the program
+  - Applied to functions
+  - Indicates the function does not throw exceptions
+  - Compiler can do optimization on such functions
+  - An exception from such functions will terminate the program
 ```cpp
 int Sum(int x, int y) noexcept(true) {...}
 ```
 
-## Section 11: File Input & Output
-
-### 118. Raw string literals (C++11)
-- `\` is a tap and `\n` is a new line
-    - `"C:\TEMP\newfile.txt"` => `"C:\\TEMP\\newfile.txt"`
-    - Or as a Raw String `R"(C:\TEMP\newfile.txt)"`
-    - Use Raw string for path/directory or file names
-- Using customized delimiter for complex string (C++17)
-```cpp
-#include<iostream>
-#include<string>
-int main() {
-  std::cout << std::string("C:\temp\newfile.txt") << std::endl;
-  std::cout << std::string("C:\\temp\\newfile.txt") << std::endl;
-  std::cout << std::string(R"(C:\temp\newfile.txt)") << std::endl;
-  std::cout << std::string(R"MSG(C:\temp\newfile.txt)MSG") << std::endl;  
-  return 0;
-}
-```
-```bash
-$ g++ -std=c++17 118_rawstring/main.cc 
-$ ./a.out 
-C:	emp
-ewfile.txt
-C:\temp\newfile.txt
-C:\temp\newfile.txt
-C:\temp\newfile.txt
-```
+## Section 12: File Input & Output
 
 ### 119. Introduction to Filesystem library
 - `experimental/filesystem` in c++17 (?)
@@ -1800,8 +2694,6 @@ int main() {
 }
 ```
 
-### 148. static_assert (C++11)
-- Can check expression at compile time
 
 ## Section 13: Lambda Expressions (C++11)
 
@@ -2719,77 +3611,9 @@ int main() {
 
 ### 213. Type Traits Suffixes
 
-### 214. if constexpr - part I
-- Compile-Time if
-  - Allows the condition of an if statement to be evaluated at compile time
-  - Also discards branches of an if statement at compile time
-  - Evaluation condition must be a constant condition
-  - if constexpr can be used inside functions, not outside
-    - Cannot be used globally
-    - Cannot replace preprocessing grammar
-- Sample code
-  - We may print a value from Print() function
-  - In order to print the value when a pointer is loaded, we may print `*value` instead of `value`
-  - For array, we may do for-loop, printing each element 
-```cpp
-#include <iostream>
-#include <type_traits>
-template<typename T>
-void Print(const T& value) {
-  if  (std::is_pointer_v<T>) {
-    std::cout << *value << std::endl;
-  } else if  (std::is_array_v<T>) {
-    for (auto v: value) std::cout << v<< ' ';
-    std::cout << std::endl;
-  } else {
-    std::cout << value << std::endl;
-  }
-}
-int main() {
-  int value {5};
-  Print(value); // will break at *value and for loop
-  Print(&value); // will break at for loop
-  int arr[] = {4,3,2,1}; // this is OK for every condition
-  Print(arr);
-  return 0;
-}
-```
-- This code will not be compiled as some data type (integer, pointer) is not valid in certain conditional statements
-- Injecting `if constexpr`, the compiler will generate binary functions for each conditional statement, overloading different cases of argument types. Other branches are not compiled and invalid evaluation is avoided
-```cpp
-#include <iostream>
-#include <type_traits>
-template<typename T>
-void Print(const T& value) {
-  if constexpr (std::is_pointer_v<T>) {
-    std::cout << *value << std::endl;
-  } else if constexpr (std::is_array_v<T>) {
-    for (auto v: value) std::cout << v<< ' ';
-    std::cout << std::endl;
-  } else {
-    std::cout << value << std::endl;
-  }
-}
-int main() {
-  int value {5};
-  Print(value);
-  Print(&value);
-  int arr[] = {4,3,2,1};
-  Print(arr);
-  return 0;
-}
-```
-
-### 215. if constexpr - part II
 
 ## Seciton 18: C++17 Standard Library Components
 
-### 216. std::optional - part I
-- Why we need this: https://devblogs.microsoft.com/cppblog/stdoptional-how-when-and-why/
-
-### 217. std::optional - part II
-
-### 218. std::optional - part III
 
 ### 219. std::variant - part I
 - A type safe replacement for union type
@@ -2986,157 +3810,3 @@ void Permissions(std::string_view file) {
     - In the sequential execution as well
   - If we need to handle exception, use standard algorithm, which is non-prallel
   - Parallel algorithm may throw std::bad_alloc if they fail to acquire memory during execution
-
-## C++ experiment
-
-### why explicit instatiation is necessary in template?
-1. When a single is used:
-```cpp
-#include <iostream>
-template<typename T> T add(T x, T y)
-{
-  return x + y;
-}
-int main() 
-{
-std::cout << "float  = " << add(1.1f, 1.2f) << std::endl;
-std::cout << "double  = " << add(1.1, 1.2) << std::endl;
-std::cout << "int  = " << add(1, 2) << std::endl;
-return 0;
-}
-```
-- Compiling generates 3 different assembly of add functions as:
-```asm
-0000000000001389 <_Z3addIfET_S0_S0_>:
-    1389:	f3 0f 1e fa          	endbr64 
-    138d:	55                   	push   %rbp
-    138e:	48 89 e5             	mov    %rsp,%rbp
-    1391:	f3 0f 11 45 fc       	movss  %xmm0,-0x4(%rbp)
-    1396:	f3 0f 11 4d f8       	movss  %xmm1,-0x8(%rbp)
-    139b:	f3 0f 10 45 fc       	movss  -0x4(%rbp),%xmm0
-    13a0:	f3 0f 58 45 f8       	addss  -0x8(%rbp),%xmm0
-    13a5:	5d                   	pop    %rbp
-    13a6:	c3                   	ret    
-00000000000013a7 <_Z3addIdET_S0_S0_>:
-    13a7:	f3 0f 1e fa          	endbr64 
-    13ab:	55                   	push   %rbp
-    13ac:	48 89 e5             	mov    %rsp,%rbp
-    13af:	f2 0f 11 45 f8       	movsd  %xmm0,-0x8(%rbp)
-    13b4:	f2 0f 11 4d f0       	movsd  %xmm1,-0x10(%rbp)
-    13b9:	f2 0f 10 45 f8       	movsd  -0x8(%rbp),%xmm0
-    13be:	f2 0f 58 45 f0       	addsd  -0x10(%rbp),%xmm0
-    13c3:	66 48 0f 7e c0       	movq   %xmm0,%rax
-    13c8:	66 48 0f 6e c0       	movq   %rax,%xmm0
-    13cd:	5d                   	pop    %rbp
-    13ce:	c3                   	ret    
-00000000000013cf <_Z3addIiET_S0_S0_>:
-    13cf:	f3 0f 1e fa          	endbr64 
-    13d3:	55                   	push   %rbp
-    13d4:	48 89 e5             	mov    %rsp,%rbp
-    13d7:	89 7d fc             	mov    %edi,-0x4(%rbp)
-    13da:	89 75 f8             	mov    %esi,-0x8(%rbp)
-    13dd:	8b 55 fc             	mov    -0x4(%rbp),%edx
-    13e0:	8b 45 f8             	mov    -0x8(%rbp),%eax
-    13e3:	01 d0                	add    %edx,%eax
-    13e5:	5d                   	pop    %rbp
-    13e6:	c3                   	ret    
-```
-- Each assembly function corresponds to float/double/int data type
-2. Now assume multiple file cases:
-- common.h
-```cpp
-#include <iostream>
-template<typename T> T add(T x, T y);
-```
-- common.cpp
-```cpp
-template<typename T> T add(T x, T y)
-{
-  return x + y;
-}
-```
-- main.cpp
-```cpp
-#include "common.h"
-int main() 
-{
-std::cout << "float  = " << add(1.1f, 1.2f) << std::endl;
-std::cout << "double  = " << add(1.1, 1.2) << std::endl;
-std::cout << "int  = " << add(1, 2) << std::endl;
-return 0;
-}
-```
-- Compiling:
-```bash
-$ g++ -std=c++17 -c common.cxx  # each compiles OK
-$ g++ -std=c++17 -c main.cxx    # each compiles OK
-$ g++ -std=c++17 main.o common.o -o a.exe
-/usr/bin/ld: main.o: in function `main':
-main.cxx:(.text+0x3c): undefined reference to `float add<float>(float, float)'
-/usr/bin/ld: main.cxx:(.text+0x97): undefined reference to `double add<double>(double, double)'
-/usr/bin/ld: main.cxx:(.text+0xe6): undefined reference to `int add<int>(int, int)'
-collect2: error: ld returned 1 exit status
-```
-- As shown above, linker cannot find float/double/int version of function add, as common.cxx doesn't find each case
-```bash
-$ objdump -d common.o 
-common.o:     file format elf64-x86-64
-```
-- objdump of the object file yields no assembl content
-- Let's modify common.cxx as:
-```cxx
-template<typename T> T add(T x, T y)
-{
-  return x + y;
-}
-template float add<float>(float x, float y);
-template double add<double>(double x, double y);
-template int add<int>(int x, int y);
-```
-- Now compiling generate each function with different typename data
-```asm
-$ objdump -d common.o 
-common.o:     file format elf64-x86-64
-Disassembly of section .text._Z3addIfET_S0_S0_:
-0000000000000000 <_Z3addIfET_S0_S0_>:
-   0:	f3 0f 1e fa          	endbr64 
-   4:	55                   	push   %rbp
-   5:	48 89 e5             	mov    %rsp,%rbp
-   8:	f3 0f 11 45 fc       	movss  %xmm0,-0x4(%rbp)
-   d:	f3 0f 11 4d f8       	movss  %xmm1,-0x8(%rbp)
-  12:	f3 0f 10 45 fc       	movss  -0x4(%rbp),%xmm0
-  17:	f3 0f 58 45 f8       	addss  -0x8(%rbp),%xmm0
-  1c:	5d                   	pop    %rbp
-  1d:	c3                   	ret    
-
-Disassembly of section .text._Z3addIdET_S0_S0_:
-0000000000000000 <_Z3addIdET_S0_S0_>:
-   0:	f3 0f 1e fa          	endbr64 
-   4:	55                   	push   %rbp
-   5:	48 89 e5             	mov    %rsp,%rbp
-   8:	f2 0f 11 45 f8       	movsd  %xmm0,-0x8(%rbp)
-   d:	f2 0f 11 4d f0       	movsd  %xmm1,-0x10(%rbp)
-  12:	f2 0f 10 45 f8       	movsd  -0x8(%rbp),%xmm0
-  17:	f2 0f 58 45 f0       	addsd  -0x10(%rbp),%xmm0
-  1c:	66 48 0f 7e c0       	movq   %xmm0,%rax
-  21:	66 48 0f 6e c0       	movq   %rax,%xmm0
-  26:	5d                   	pop    %rbp
-  27:	c3                   	ret    
-Disassembly of section .text._Z3addIiET_S0_S0_:
-0000000000000000 <_Z3addIiET_S0_S0_>:
-   0:	f3 0f 1e fa          	endbr64 
-   4:	55                   	push   %rbp
-   5:	48 89 e5             	mov    %rsp,%rbp
-   8:	89 7d fc             	mov    %edi,-0x4(%rbp)
-   b:	89 75 f8             	mov    %esi,-0x8(%rbp)
-   e:	8b 55 fc             	mov    -0x4(%rbp),%edx
-  11:	8b 45 f8             	mov    -0x8(%rbp),%eax
-  14:	01 d0                	add    %edx,%eax
-  16:	5d                   	pop    %rbp
-  17:	c3                   	ret    
-```
-- Link generates the executable correctly
-- FYI
-	- Using extern as `extern template int add<int>(int x, int y);` doesn't work
-	- As discussed in section 131, the best bractice would be to have template definition in the header file - then no explicit instantiation would be necessary
-  - But if the code is complex and template is supposed to be in the cpp, explicit instantiation might be an alternative
