@@ -198,6 +198,12 @@ int main() {
 }
 ```
 
+### 53. inline variables (C++17)
+- Global name must be defined ONCE
+  - Or use `extern` keyword in the header file and the header file can be included in many source files
+  - `inline` (C++17) variable works similarly
+- static member data can be initialized using `inline` inside of the class
+
 ### 55. Copy constructor - part I
 - Creates copy of the object's state in another object
 - Compiler may provide one automatically if there no copy constructor
@@ -261,6 +267,7 @@ z = x; <--------  shallow copy will be done
 - R-value references
   - Instroduced in C++11
   - A reference created to a temporary
+    - This is why std::move() to use - convert L-value into a temporary
   - Represents a temporary
   - Use `&&` operator
   - cannot point to l-values
@@ -452,6 +459,8 @@ int main() {
 - This gives an idea on how to make a constructor reading R-value
 
 ### 65. Move Semantics - II
+- std::move() converts L-value into R-value object so R-value reference can accept it
+- std::move() doesn't actually move any data in memory. It is just an unconditional typecast (static_cast<T&&>), making the argument as a temporary project so it can bind to an R-value reference
 
 ### 66. Move Elision
 - Basically copy elision
@@ -615,6 +624,12 @@ int main() {
 <img src="./part70.png" height="300">
 - Ex: if move constructor is customized (implemented), copy constructor and copy assignment will be `=delete`, and move assignment will not be declared
   - If Copy operations are needed, then implement copy constructor/copy assignment manually
+
+### 206. Mandatory Copy Elision - part I
+- https://stackoverflow.com/questions/12953127/what-are-copy-elision-and-return-value-optimization
+- Optimization technique to reduce the number of object creation
+
+### 207. Mandatory Copy Elision - part II
 
 ### 74. [Deprecated] Move semantics
 - For an object obj1, which points memory m1
@@ -1246,6 +1261,43 @@ int main() {
   - Begin iterator and end iterator might be different data type
 
 ### 119. Expressions Evaluation Order (C++17)
+- Some C macro
+  - Ref: https://docs.microsoft.com/en-us/cpp/preprocessor/predefined-macros?view=msvc-170
+  - `__func__` : the name of the enclosing function
+  - `__FUNCSIG__` : function signature for MSVC
+  - `__PRETTY_FUNCTION__` : function signature for GCC
+    - Ref: https://stackoverflow.com/questions/48857887/pretty-function-in-visual-c
+  - `__DATE__` : compilation date of the current source file
+  - `__FILE__` : the name of the current source file
+  - `__LINE__` : the line number
+  - `__STDC__` : 
+```cpp
+#include<iostream>
+void Print() {
+std::cout << "__func__:" << __func__ << std::endl
+  << "__PRETTY_FUNCTION__: " << __PRETTY_FUNCTION__ << std::endl
+  << "__DATE__:" << __DATE__  << std::endl
+  << "__FILE__:" << __FILE__  << std::endl
+  << "__LINE__:" << __LINE__  << std::endl
+  << "__STDC__:" << __STDC__  << std::endl;
+}
+// << "__FUNCSIG__:" << __FUNCSIG__  << std::endl // for MSVC
+int main() {
+  Print();
+  return 0;
+}
+```
+- Screenshot
+```bash
+$ g++ -std=c++17 205_order/main.cc 
+$ ./a.out 
+__func__:Print
+__PRETTY_FUNCTION__: void Print()
+__DATE__:Apr 30 2022
+__FILE__:205_order/main.cc
+__LINE__:7
+__STDC__:1
+```
 - Regarding: ``std::cout << a() << b() << c() ;`
   - a() or << is executed first?
   - Actually this example has same results for C++11 or C++17
@@ -1303,6 +1355,39 @@ int main() {
 }
 ```
 
+### 123. if & switch with initialization
+- Enhanced if
+  - `if (initialization ; condition) { ... }`
+- Regular if:
+```cpp
+  std::string txt{"hello world"};
+  std::ofstream out {"file.txt"};
+  if (! txt.empty() ) {
+    out << txt;
+  } else {
+    out << "no text";
+  }
+```
+- Enhanced if:
+```cpp
+  if (std::ofstream out {"file.txt"}; ! txt.empty() ) {
+    out << txt;
+  } else {
+    out << "no text";
+  }
+```
+- Note that `out` is not visible outside of if-else statement
+- We may need to check if `out` is nullptr or not 
+```cpp
+  if (std::ofstream out {"file.txt"}; out && !txt.empty() ) {
+    out << txt;
+  } else {
+    //out << "no text"; if out is nullptr, this will crash
+    std::cout << "something happend\n";
+  }
+```
+- `switch` also can use similar initialization
+
 ### 126. String streams
 - std::stringstream: read/write
 - std::istringstream: read only
@@ -1334,6 +1419,16 @@ C:\temp\newfile.txt
 C:\temp\newfile.txt
 C:\temp\newfile.txt
 ```
+
+### 129. std::string_view - part I (C++17)
+- Read-only 
+- Can be accessed through .data()
+- Will not work with C string functions as it might not have a null terminator
+- Do not return string view to string from a function
+- Do not assign temporary strings to string views
+- Avoid as class members
+
+### 130. std::string_view - part II (C++17)
 
 ### 131. Assignment 1
 ```cpp
@@ -1653,6 +1748,13 @@ int main() {
   std::print("{} {:<20} {:>8.2f} {:<15} {}", intv, strv, floatv, namev, boolv);
 ```
 
+### 147. Attributes
+- `[[deprecated("...")]]` :  text that could be used to explain the rationale for deprecation and/or to suggest a replacing entity 
+  - Ref: https://en.cppreference.com/w/cpp/language/attributes/deprecated
+- `[[nodiscard]]` :  text that could be used to explain the rationale for why the result should not be discarded 
+  - Return value must be stored
+  - Ref: https://en.cppreference.com/w/cpp/language/attributes/nodiscard
+
 ## Section 10: Object oriented programming
 
 ### 149. Inheritance & Composition
@@ -1941,15 +2043,389 @@ int main() {
 ## Section 11: Diagonstics in Modern C++
 
 ### 165. assert Macro - I
+- Programs can fail in different ways
+  - Programmer errors
+  - Runtime failures
+  - Compile time problems
+- Some problems are visible only at runtime
+- Modern C++ provides different facilities to detect, report & investigate these problems
+- assert Macro
+  - A C macro that detects programming errors and voilated assumptions
+  - Take a Boolean expression that is expected to be true
+  - If false, the program is terminated
+  - Defined in <cassert> header
+  - Primarily used in debug/development builds
+  - Disabled when NDEBUG is defined (usually in release buidls)
+    - `g++ -DNDEBUG hello.cxx`
+  - Should not be used for validating user input or valid runtime errors
+- From /usr/include/assert.h:
+```c
+#  define assert(expr)							\
+     (static_cast <bool> (expr)						\
+      ? void (0)							\
+      : __assert_fail (#expr, __ASSERT_FILE, __ASSERT_LINE,             \
+                       __ASSERT_FUNCTION))
+```
+- Demo:
+```bash
+$ cat ex165.cxx
+#include<iostream>
+#include<cassert>
+int main() {
+  assert(sizeof(void*) == 7);
+  return 0;
+}
+$ g++ -std=c++20 ./ex165.cxx 
+$ ./a.out 
+a.out: ./ex165.cxx:4: int main(): Assertion `sizeof(void*) == 7' failed.
+Aborted (core dumped)
+$ g++ -std=c++20 -DNDEBUG ./ex165.cxx 
+$ ./a.out  
+$ # no abortion
+```
+
 ### 166. assert Macro - II
+
 ### 167. Compile-time Assertion (static_assert)
+```cxx
+#include<iostream>
+//#include<cassert>
+int main() {
+  static_assert(sizeof(void*) == 7);
+  return 0;
+}
+```
+- Demo:
+```bash
+$ g++ -std=c++20 ex167.cxx 
+ex167.cxx: In function ‘int main()’:
+ex167.cxx:4:31: error: static assertion failed
+    4 |   static_assert(sizeof(void*) == 7);
+      |                 ~~~~~~~~~~~~~~^~~~
+ex167.cxx:4:31: note: the comparison reduces to ‘(8 == 7)’
+```
+- -DNDEBUG option doesn't affect it
+- static_cast() is heavily used with template to validate the data type
+```cxx
+#include<iostream>
+template <typename T>
+void Use(T a) {
+  static_assert(std::is_arithmetic_v<T>, "Not an arithmetic type");
+}
+int main() {
+  Use (7);
+  Use (7.1);
+  Use ("abc");
+  return 0;
+}
+```
+- Demo:
+```bash
+$ g++ -std=c++20 ex167.cxx 
+ex167.cxx: In instantiation of ‘void Use(T) [with T = const char*]’:
+ex167.cxx:9:7:   required from here
+ex167.cxx:4:22: error: static assertion failed: Not an arithmetic type
+    4 |   static_assert(std::is_arithmetic_v<T>, "Not an arithmetic type");
+      |                 ~~~~~^~~~~~~~~~~~~~~~~~
+ex167.cxx:4:22: note: ‘std::is_arithmetic_v<const char*>’ evaluates to false
+```
 
-### 168. std::optional - part I
+assert | static_assert 
+-------|--------------
+C macro | C++11 declaration
+Evaluated at runtime | Evaluated at compile-time
+Depends on runtime values | Requires compile-time values
+Terminates program when condition is false | Compilation fails when condition is false
+Evaluates when program executes that assertion | Evaluates at compile-time before the program is built
+Disabled when NDEBUG is defined | Cannot be disabled and is unaffected by NDEBUG
+Defined in <assert> header | No header required
+
+
+### 168. std::optional - part I (C++17)
 - Why we need this: https://devblogs.microsoft.com/cppblog/stdoptional-how-when-and-why/
+- When a function may or may not return a value
+  - This doesn't mean that a function can skip "return" like a void function
+  - When defined as std::optional<...>, it must have `return std::nullopt;`
+- If it does not return a value, a common way is to compare with a predefined value such as 0, nullptr, true/false, etc
+- std::optional<T> can represent a type that may or may not contain a value
+  - Often called a nullable type
+- Properties
+  - No value is represented by std::nullopt
+  - std::optional is a value type - can be copied through deep copy
+  - Does not need to allocate any heap memory
+  - Cannot store references inside std::optional
+  - May throw std::bad_optional_access
+  - Needs <optional> header
+```cxx
+#include<iostream>
+#include<random>
+#include<optional>
+std::optional<int> func1() {
+  std::random_device rd;
+  std::mt19937 gen(rd());
+  std::uniform_int_distribution<int> dist(1,100);
+  int rv = dist(gen);
+  if (rv >50) return rv;
+  return std::nullopt;
+}
+int main() {
+  std::optional<int> v;
+  for (int i=0; i<5; i++) {
+    v = func1();
+    if (v.has_value() ) {std::cout << i << ":" << v.value() << std::endl;
+    } else { std::cout << i << ":no value\n";
+    }
+  }
+  return 0;
+}
+```
 
-### 169. std::optional - part II
+### 169. std::optional - part II (C++17)
+- .value(): returns the value. When value doesn't exist, unknown behavior
+  - v.value() == *v
+- .value_or(given_messg_or_value): when value is not available, the given argument works
+```cxx
+#include<iostream>
+#include<random>
+#include<optional>
+std::optional<int> func1() {
+  std::random_device rd;
+  std::mt19937 gen(rd());
+  std::uniform_int_distribution<int> dist(1,100);
+  int rv = dist(gen);
+  if (rv >50) return rv;
+  return std::nullopt;
+}
+int main() {
+  std::optional<int> v;
+  for (int i=0; i<5; i++) {
+    v = func1();
+    std::cout<< i << ":" << v.value_or(-999) << std::endl;
+  }
+  return 0;
+}
+```
+- As func1() is defined as int type, a message in value_or() is not allowed. Only the same datatype only
 
-### 170. std::optional - part III
+### 170. std::optional - part III (C++17)
+- When handling string or char, "" means an empty string or character, not null
+- Therefore, in such case, `std::nullopt` must be used when `std::optional<std::string>` datatype is made. "" will try to create a string/character data anyway
+
+### 171. std::expected - I (C++23)
+- std::optional can handle cases when a return value has a value or std::nullopt
+- std::expected
+  - Since C++23
+  - std::expected<T,E>
+    - T: an expected value
+    - E: error handling why the operation failed
+  - Requires <expected> header
+  - Ca avoid 0, -1, or nullptr to represent errors
+- Value can be accessed using * or .value() method
+- Error can be accessed through .error() method
+  - Error types can be a simple std::string or a custom type
+
+### 172. std::expected - II (C++23)
+```cxx
+#include<iostream>
+#include<random>
+#include<expected>
+std::expected<int, const char *> func1() {
+  std::random_device rd;
+  std::mt19937 gen(rd());
+  std::uniform_int_distribution<int> dist(1,100);
+  int rv = dist(gen);
+  if (rv >50) return rv;
+  return std::unexpected("Invalid case found");
+  //return std::expected<int, const char*>(std::unexpect, "Invalid case found"); // or equivalent form of the above line
+}
+int main() {
+  std::expected<int, const char *> v;
+  for (int i=0; i<5; i++) {
+    v = func1();
+    if (v) {
+      std::cout<< i << ":" << *v << std::endl;
+    } else {
+      std::cout << i << ":" << v.error() << std::endl;
+    }
+  }
+  return 0;
+}
+```
+- Demo:
+```bash
+$ g++ -std=c++23 ex172.cxx 
+$ ./a.out 
+0:93
+1:64
+2:Invalid case found
+3:67
+4:Invalid case found
+```
+
+std::optional | std::expected 
+--------------|---------------
+C++17 | C++23
+Represents a value or no value condition | Can represent a value or error condition
+Does not contain failure information | Explicitly contains error information
+Used when a value is absent & that information is sufficient | Used when an operation may fail for different reasons
+Cannot indicate why the value is absent | Absence of a value can be represented with error information
+
+### 173. Source Code information (std::source_location) (C++20)
+- Using compiler specific macro:
+```cxx
+#include<iostream>
+#ifdef LOGGING_ON
+#if defined(_MSC_VER)
+#define LOG std::cout << "[" << __FUNCSIG__ << " ]\n"
+#elif defined(__GNUC__) || defined(__clang__)
+#define LOG std::cout << "[" << __PRETTY_FUNCTION__ << " ]\n"
+#else
+#define LOG std::cout << "[" << __func__ << "]\n"
+#endif
+#else
+#define LOG void(0)
+#endif
+int main() {
+  LOG;
+  return 0;
+}
+```
+- Demo:
+```cxx
+$ g++ -DLOGGING_ON -std=c++20 ex173.cxx 
+$ ./a.out 
+[int main() ]
+```
+- This method relies on the compiler, not language grammar
+- std::source_location
+  - New class introduced in C++20
+  - Provides information about the source code at runtime
+    - file name
+    - function name
+    - line number
+    - column number
+  - The information is gathered at the point of instantiation
+    - Instantiation and current() at the same time
+  - Needs <source_location> header
+- Instantiation
+  - Default constructing std::source_location does not contain source code information
+  - The information is captured through its current() member function
+```cxx
+#include<iostream>
+#include<source_location>
+#include<format>
+#include<unistd.h>
+inline void Log(const char * messages="", const std::source_location &loc = 
+                std::source_location::current()) {
+                std::cout << std::format("({})<{}>[{}]\n", loc.file_name(),
+                 loc.line(),loc.function_name()); }
+int main() {
+  Log();
+  sleep(1);
+  Log();
+  return 0;
+}
+```
+- Demo:
+```bash
+$ g++ -std=c++20 ex173_20.cxx 
+$ ./a.out 
+(ex173_20.cxx)<10>[int main()]
+(ex173_20.cxx)<12>[int main()]
+```
+
+### 174. Stack Tracing (std::stracktrace) - I (C++23)
+- C++23 library facility that provides runtime information of the current sequence of function calls
+- std::stacktrace and std::stacktrace_entry
+- Needs <stacktrace> header
+- Compiler dependent features - may need extra libs
+```cxx
+#include<iostream>
+#include<stacktrace>
+#include<string>
+#include<vector>
+#include<expected>
+#include<format>
+std::vector<std::string> user {"John", "Joe", "Bob"};
+std::expected<std::string, std::string> return_user(int n) {
+  try {
+     return user.at(n);
+  } catch (const std::exception &ex) {
+    std::cout << std::format("===== STACK TRACE ====\n");
+    std::cout << std::stacktrace::current() << "\n";
+    return std::unexpected(ex.what());
+  }  
+}
+int main() {
+  int i;
+  std::cin >> i;
+  auto rv = return_user(i);
+  if (rv)  std::cout << *rv << std::endl;
+  return 0;
+}
+```
+- Demo:
+```bash
+$ g++  -std=c++23 ex174.cxx  -lstdc++exp
+$ ./a.out 
+2
+Bob
+$ ./a.out 
+3
+===== STACK TRACE ====
+   0# return_user[abi:cxx11](int) at :0
+   1# main at :0
+   2# __libc_start_call_main at ../sysdeps/nptl/libc_start_call_main.h:58
+   3# __libc_start_main_impl at ../csu/libc-start.c:360
+   4# _start at :0
+   5# 
+```
+- Available information depends on debug option, optimization level, and the scope of variables
+
+### 175. Stack Tracing (std::stracktrace) - II (C++23)
+```cxx
+#include<iostream>
+#include<stacktrace>
+#include<string>
+#include<vector>
+#include<expected>
+#include<format>
+std::vector<std::string> user {"John", "Joe", "Bob"};
+
+std::expected<std::string, std::string> return_user(int n) {
+  try {
+     return user.at(n);
+  } catch (const std::exception &ex) {
+    std::cout << std::format("===== STACK TRACE ====\n");
+    //std::cout << std::stacktrace::current() << "\n";
+    for (const std::stacktrace_entry &ste : std::stacktrace::current()) {
+      std::cout << std::format("<{}> {} [{}]\n",ste.source_line(),
+      ste.source_file(), ste.description());
+    }
+    return std::unexpected(ex.what());
+  }  
+}
+int main() {
+  int i;
+  std::cin >> i;
+  auto rv = return_user(i);
+  if (rv)  std::cout << *rv << std::endl;
+  return 0;
+}
+```
+- Demo:
+```bash
+$ g++  -std=c++23 ex175.cxx -g -O0  -lstdc++exp
+hpjeon@hakuneMini:~/hw/class/udemy_modernc++/174_stacktrace$ ./a.out 
+3
+===== STACK TRACE ====
+<15> /home/hpjeon/hw/class/udemy_modernc++/174_stacktrace/ex175.cxx [return_user[abi:cxx11](int)]
+<25> /home/hpjeon/hw/class/udemy_modernc++/174_stacktrace/ex175.cxx [main]
+<58> ../sysdeps/nptl/libc_start_call_main.h [__libc_start_call_main]
+<360> ../csu/libc-start.c [__libc_start_main_impl]
+<0>  [_start]
+<0>  []
+```
 
 ### 176. Exception Handling - part I (Basics)
 - Mechanism to handle errors in programs that occur at runtime
@@ -2109,9 +2585,61 @@ int main() {
 int Sum(int x, int y) noexcept(true) {...}
 ```
 
+### 182. noexcept update (C++17)
+- noexcept function pointer must point to another noexcept
+- Regular function pointer can point a regular or noexcept
+```cpp
+void foo() noexcept{}
+void bar() {}
+int main() {
+  // void (*p)();
+  // p = foo;// works
+  // void (*p)() noexcept;
+  // p = foo; // works
+  // void (*p)() noexcept;
+  // p = bar; // not compiled
+  void (*p)() noexcept;
+  p = foo; // works
+  return 0;
+}
+```
+
+### 183. Introduction to ASan (Address Sanitizer)
+- Use `-fsanitize=address`
+- Demo:
+```bash
+$ cat ex183.cxx
+#include <iostream>
+int main() {
+  int *x = new int[] {1,2,3,4};
+  for (int i=0; i<= 4; i++) std::cout << x[i] << std::endl;
+  return 0;
+}
+$ g++ -fsanitize=address -std=c++20 ./ex183.cxx 
+hpjeon@hakuneMini:~/hw/class/udemy_modernc++/183_addressSan$ ./a.out 
+1
+2
+3
+4
+=================================================================
+==16666==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x502000000020 at pc 0x5f3cf69be3c2 bp 0x7ffca25de180 sp 0x7ffca25de170
+READ of size 4 at 0x502000000020 thread T0
+...
+SUMMARY: AddressSanitizer: heap-buffer-overflow (/home/hpjeon/hw/class/udemy_modernc++/183_addressSan/a.out+0x13c1) (BuildId: b532ccc00d55bd93ee35b680563ba76c0eb3bd64) in main
+Shadow bytes around the buggy address:
+  0x501ffffffd80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x501ffffffe00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x501ffffffe80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x501fffffff00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x501fffffff80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+=>0x502000000000: fa fa 00 00[fa]fa fa fa fa fa fa fa fa fa fa fa
+  0x502000000080: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+```
+- Enabling `-fsanize=address` will be 2x slow. So use at Debug build only
+
 ## Section 12: File Input & Output
 
-### 119. Introduction to Filesystem library
+### 184. Introduction to Filesystem library (DEPRECATED)
 - `experimental/filesystem` in c++17 (?)
     - Not sure this works at c++11/14 only or at c++17
 ```cpp
@@ -2141,7 +2669,101 @@ $ ./a.out
 ...
 ```
 
-### 120. File IO - part I
+### 185. Filesystem - path
+```cpp
+#include <iostream>
+#include <filesystem>
+namespace fs = std::filesystem ;
+void UsingPath() {
+	fs::path selectedPath{R"(E:\Data\Material\C++\Assignments.docx)"} ;
+	std::cout << selectedPath << std::endl;
+	std::cout << selectedPath.string() << std::endl;
+	selectedPath.remove_filename() ;
+	selectedPath /= "newfile" ;
+	if (selectedPath.has_root_name()) {
+		std::cout << "root name\t = " << selectedPath.root_name().string() << std::endl;
+	}
+	if (selectedPath.has_root_path()) {
+		std::cout << "root path\t = " << selectedPath.root_path().string() << std::endl;
+	}
+	if (selectedPath.has_root_directory()) {
+		std::cout << "root directory\t = " << selectedPath.root_directory().string() << std::endl;
+	}
+	if (selectedPath.has_parent_path()) {
+		std::cout << "parent path\t = " << selectedPath.parent_path().string() << std::endl;
+	}
+	if (selectedPath.has_relative_path()) {
+		std::cout << "relative path\t = " << selectedPath.relative_path().string() << std::endl;
+	}
+	if (selectedPath.has_filename()) {
+		std::cout << "filename\t = " << selectedPath.filename().string() << std::endl;
+	}
+	if (selectedPath.has_stem()) {
+		std::cout << "stem part \t = " << selectedPath.stem().string() << std::endl;
+	}
+	if (selectedPath.has_extension()) {
+		std::cout << "extension\t = " << selectedPath.extension().string() << std::endl;
+	}
+}
+```
+
+### 186. Filesystem - directory_entry
+```cpp
+void TraversingDirectory(std::string_view file) {
+	fs::path currentPath{file} ;
+	std::vector<fs::directory_entry> dir_entries{} ;
+	for(const auto & dir_entry : fs::directory_iterator{currentPath}) {
+		dir_entries.push_back(dir_entry) ;
+	}
+	std::partition(dir_entries.begin(), dir_entries.end(), [](const fs::directory_entry & de) {
+		return de.is_directory() ;
+	}) ;
+	for(const auto &dir_entry : dir_entries) {
+		switch(const auto &p = dir_entry.path() ;/*dir_entry.status().type()*/ fs::status(p).type()) {
+		case fs::file_type::directory:
+			std::cout << "[DIR]\t" << p.string() << std::endl; 
+			break ;
+		case fs::file_type::regular:
+			std::cout << '\t' << p.string() << '\t' << dir_entry.file_size() << std::endl; 
+			break ;
+		}
+	}
+}
+```
+
+### 187. Filesystem - directory functions
+- `create_directory()` returns true/false by the status 
+
+### 188. Filesystem - Permissions
+```cpp
+void demo_perms(fs::perms p)
+{
+    std::cout << ((p & fs::perms::owner_read) != fs::perms::none ? "r" : "-")
+              << ((p & fs::perms::owner_write) != fs::perms::none ? "w" : "-")
+              << ((p & fs::perms::owner_exec) != fs::perms::none ? "x" : "-")
+              << ((p & fs::perms::group_read) != fs::perms::none ? "r" : "-")
+              << ((p & fs::perms::group_write) != fs::perms::none ? "w" : "-")
+              << ((p & fs::perms::group_exec) != fs::perms::none ? "x" : "-")
+              << ((p & fs::perms::others_read) != fs::perms::none ? "r" : "-")
+              << ((p & fs::perms::others_write) != fs::perms::none ? "w" : "-")
+              << ((p & fs::perms::others_exec) != fs::perms::none ? "x" : "-")
+              << '\n';
+}
+void Permissions(std::string_view file) {
+	fs::path file_to_modify{file} ;
+	if(!fs::exists(file_to_modify)) {
+		std::cout << "Path does not exist = >" << file_to_modify.string() << std::endl ;
+		return ;
+	}
+	auto perm = fs::status(file_to_modify).permissions() ;
+	demo_perms(perm) ;
+	std::cout << "Changing permissions\n" ;
+	fs::permissions(file_to_modify,fs::perms::owner_write, fs::perm_options::add) ;
+	perm = fs::status(file_to_modify).permissions() ;
+	demo_perms(perm) ;
+```
+
+### 189. File IO - part I (Basics)
 - File open modes
     - app: appending
     - binary: open as binary
@@ -2151,7 +2773,7 @@ $ ./a.out
     - ate: seek to end after open
     - can be combiled such as `std::ios:in | std::ios::out`
 
-### 121. File IO - part II
+### 190. File IO - part II (Error Handling)
 - Stream state flags
     - good(): no error
     - bad(): irrecoverable stream error
@@ -2197,7 +2819,7 @@ int main() {
 - `inp.clear()` will clear the fail status
 - `inp.setstate(std::ios::failbit)` may set new fail status
 
-### 122. File IO - part III
+### 191. File IO - part III (Copy Utility)
 - Reading entire lines of a file
 ```cpp
 std::ifstream inp {"input.data"};
@@ -2207,7 +2829,7 @@ while (!std::getline(input.line).eof()) {
 }
 ```
 
-### 123. File IO - part IV
+### 192. File IO - part IV (Charactor IO & Seeking)
 - Writing character
     - `out.tellp()` shows the current position
 ```cpp
@@ -2227,10 +2849,10 @@ while (inp.get(ch)) {
 }
 ```
 
-### 124. File IO - part V
+### 193. File IO - part V (Binary IO)
 - No EOF character in binary files
 
-### 125. Assignment I 
+### 194. Assignment I 
 - Copying binary files
 ```cpp
 #include <iostream>
@@ -2258,13 +2880,13 @@ int main() {
 ```
 - Ref: https://stackoverflow.com/questions/5420317/reading-and-writing-binary-file
 
-### 126. Assignment II
+### 195. Assignment II
 - Copy the entire contents of the folder
 
-## Section 12: Templates
+## Section 13: Templates
 - For generic programming
 
-### 129. Introduction to Templates
+### 198. Introduction to Templates
 - Templates
   - Generalizes SW components
   - High performance algorithms & classes
@@ -2292,7 +2914,7 @@ int main() {
 - Binary finds only int and float version only
   - If double data type is called, then compiler will instantiate double version in the assembly
 
-### 130. Assignment I
+### 199. Assignment I
 - Convert following functions into templates
   - int Add(int x, int y)
   - int ArraySum(const in *pArr, size_t arrSize);
@@ -2352,7 +2974,7 @@ int main() {
 }
 ```
 
-### 131. Template argument deduction & instantiation
+### 200. Template argument deduction & instantiation
 - Template instantiation
   - A template function or class only acts as a blueprint
   - The compiler generates code from the blueprint at compile time
@@ -2376,7 +2998,7 @@ find_max<double>(3, 1.1f);
 ```
 - `find_max<double>()` will override the argument type as double
 
-### 133. Explicit specialization
+### 202. Explicit specialization
 - `char b {'B'}`: works OK
 - `char *b {'B'}`: NOT allowed
 - `char *b {"B"}`: NOT allowed
@@ -2403,7 +3025,7 @@ template<> const char* find_max(const char* a, const char* b) {
 ```
 - Note that we need `template<>` in the beginning then redefine the function
 
-### 134. Non-type template arguments
+### 203. Non-type template arguments
 - In template definition, actual data type instead of `typename` then the argument becomes the function parameter
   - It is `constexpr` and a regular variable is NOT allowed
     - Addresses, references, integrals, nullptr, enums
@@ -2428,7 +3050,7 @@ int main() {
 }
 ```
 
-### 135. Assignment III
+### 204. Assignment III
 - Using a reference instead of a pointer
 ```cpp
 #include <iostream>
@@ -2456,13 +3078,63 @@ int main() {
   - Q: How to define return type? If the return type is const char for the Sum(), then only one char is returned.
 - Specialize for an array of std::strings
 
-### 136. Perfect forwarding - Part I
+### 205. Perfect forwarding - Part I (C++11)
+- When a class object is initialized, arguments could be R-value or L-value, and appropriate constructors must be provided, requiring the overloading of many combinations - overload explosion
+```cxx
+#include<iostream>
+#include<string>
+class Employee {
+  std::string m_Name;
+  int m_ID;
+public:
+  Employee(const std::string &name, const int &id): m_Name{name}, m_ID{id}
+    { std::cout << m_ID << ": param constructor\n";}
+  Employee(std::string &&name, int &&id): m_Name{name}, m_ID{std::move(id)}
+    { std::cout << m_ID << ": R-value constructor\n";}
+};
+int main() {
+  Employee emp1{"Jane", 123}; // R-valueconstructor
+  std::string s1 = "Tom";
+  Employee emp2{s1, 456};    // param constructor
+  Employee emp3{std::string{"Kate"}, int{527}}; // R-value constructor
+  return 0;
+}
+```
 
-### 137. Perfect forwarding - Part II
-- using `std::forward<T>(x)`
-- Q: Why R value reference is used?
+### 206. Perfect forwarding - Part II (C++11)
+- Using `std::forward<T>(x)`, argument type is preserved and R-value is passed as L-value
+  - Q: Why R value reference is used? 
+  - A: Because some constructors are called when R-values are entered as arguments
+  - This is NOT for copy/move constructor
+  - When we don't know the datatype of x, we can use `std::forward<decltype(x)>(x)`
+```cxx
+#include<iostream>
+#include<string>
+class Employee {
+  std::string m_Name;
+  int m_ID;
+public:
+  template<typename T1, typename T2>
+  Employee(T1 &&name, T2 && id) : m_Name{std::forward<T1>(name)}, m_ID{std::forward<T2>(id)} {std::cout << m_ID << ": constructor\n";}
+};
+int main() {
+  Employee emp1{"Jane", 123}; // R-valueconstructor
+  std::string s1 = "Tom";
+  Employee emp2{s1, 456};    // param constructor
+  Employee emp3{std::string{"Kate"}, int{527}}; // R-value constructor
+  return 0;
+}
+```
+- std::move vs std::forward
+  - std::move: unconditionally casts to an R-value
+    - L-value -> temporary
+    - Deduces type automatically - std::move(x)
+  - std::forward<T>: conditionally casts to an R-value only if T indicates the original argument was an R-value (otherwise keeps it an L-value)
+    - L-value->L-value, R-value->R-value
+    - Requires explicit template type - std::forward<T>(x)
+- The above example is missing copy/move constructors. If any copy/move constructors are called, the code will not be compiled
 
-### 138. Variadic templates - part I
+### 207. Variadic templates - part I (C++11)
 - For an array input, if the data type is changed in the middle, it will not be compiled
   - Variadic template can avoid such cases
   - Variadic templates are written like a recursive code
@@ -2496,7 +3168,7 @@ int main() {
 0000000000000b96 <void Print<char const*>(char const*)>:
 ```
 
-### 139. Variadic templates - part II
+### 208. Variadic templates - part II (C++11)
 - Finding the size of parameter pack
 ```cpp
 void Print(T a, Params... args){
@@ -2507,7 +3179,110 @@ void Print(T a, Params... args){
 ```
 - To call another function using the parameter pack, use `func(args...);`
 
-### 140. Assignment IV
+### 209. Folding Basics
+- Applies a binary operator to a list of values recursively
+  - Results are combined recursively, building up the final result
+  - Variadic template may do similar processes over a template pack
+    - But folding overloads with recursion
+
+### 210. Fold Expressions - Unary folds
+- Unary right fold: (pack op ...)
+- Unary left fold: (... op pack)
+- Binary right fold: (pack op ... op init)
+- Binary left fold: (init op ... op pack)
+```cpp
+#include <iostream>
+// base function
+auto Sum() {  return 0; }
+// variadic template function
+template<typename T, typename ...Args>
+auto Sum(T a, Args...args) { return a + Sum(args...);}
+//Unary right fold
+template<typename...Args>
+auto Sum_UR(Args...args) { return (args + ...);}
+//Unary left fold
+template<typename...Args>
+auto Sum_UL(Args...args) { return (... + args);}
+int main() {
+  std::cout << "Variadic: " << Sum(5,4,3,2,1) << std::endl;
+  std::cout << "Unary right fold: " << Sum_UR(5,4,3,2,1) << std::endl;
+  std::cout << "Unary left fold: " << Sum_UL(5,4,3,2,1) << std::endl;
+  return 0;
+}
+```
+- As there is no initial value in unary folding, empty argument will generate compiler error: `Sum_UR()` will not compile
+
+### 211. Fold Expressions - Binary folds
+```cpp
+//Binary right fold
+template<typename...Args>
+auto Sum_BR(Args...args) { return (args + ... + 0);}
+//Binary left fold
+template<typename...Args>
+auto Sum_BL(Args...args) { return (0+ ... + args);}
+```
+- operators: 
+  - https://en.cppreference.com/w/cpp/language/fold (+ - * / % ^ & | = < > << >> += -= *= /= %= ^= &= |= <<= >>= == != <= >= && || , .* ->*)
+  - Logical AND (&&). The value for the empty pack is true
+  - Logical OR (||). The value for the empty pack is false
+  - The comma operator (,). The value for the empty pack is void()
+```cpp
+#include <iostream>
+template<typename... Args>
+bool AnyOfEven(Args...args) { return(... || (args%2 == 0));}
+template<typename... Args>
+bool AllOfEven(Args...args) { return(... && (args%2 == 0));}
+template<typename... Args, typename Predicate>
+bool AnyOfP(Predicate  p, Args...args) { return(... || p(args));}
+int main() {
+  std::cout << "Any even? " << AnyOfEven(7,8,9) << std::endl;
+  std::cout << "All even? " << AllOfEven(7,8,9) << std::endl;
+  std::cout << "Any even? " << AnyOfP([](int x){return x%2==0;}, 7,8,9) << std::endl;
+  return 0;
+}
+```
+
+### 212. Fold Expressions - Recap
+- Variadic template will generate assembly functions for every recursion but folding will generate only one function
+
+### 213. Abbreviated Function Template C++20
+- Simplifies the syntax for defining function templates
+- Use auto instead of explicitly declaring a template type parameter
+- Does not completely replace the traditional template
+- From:
+```cxx
+template <typename T1, typename T2>
+auto Max(T1 a, T2 b)
+```
+- To:
+```cxx
+auto Max(auto a, auto b)
+```
+- A sample code:
+```cxx
+#include <iostream>
+auto sqsum(auto a, auto b) { 
+  decltype(a) tmp{}; // if you need the data type info
+  return a*a+b*b;
+}
+int main() {
+  auto i=3;
+  auto j=4L;
+  std::cout << sqsum(i,j) << std::endl;
+  return 0;
+}
+```
+- Demo:
+```bash
+$ g++ -g -std=c++20 ex213.cxx 
+$ objdump -t -C a.out  |grep sum
+0000000000001266  w    F .text	000000000000003b              auto sqsum<float, double>(float, double)
+000000000000123a  w    F .text	000000000000002c              auto sqsum<int, long>(int, long)
+```
+- The compilation generates two of sqsum(), using <float,double> and <int, long>
+- -C option in objdump demangles the symbols
+
+### 214. Assignment IV
 - Create a factory function
 ```cpp
 #include <iostream>
@@ -2551,7 +3326,7 @@ int main() {
 }
 ```
 
-### 141. Class Templates
+### 215. Class Templates
 ```cpp
 #include <iostream>
 template<typename T, int S>
@@ -2583,13 +3358,13 @@ int main() {
 - When instantiate a class object, we need <> after the class name with appropriate argument
 - When member functions are defined outside of class definiiton, needs `template<>` keyword
 
-### 142. Class Template explicit Specialization - Part I
+### 216. Class Template explicit Specialization - Part I
 - Handling `char *` for string
 
-### 143. Class Template explicit Specialization - Part II
+### 217. Class Template explicit Specialization - Part II
 - Handling `std::vector<>` for PrettyPrint
 
-### 144. Assignment V
+### 218. Assignment V
 - PrettyPrint for vector of vector
 ```cpp
 #include <iostream>
@@ -2634,10 +3409,26 @@ int main() {
 }
 ```
 
-### 145. Class Template Partial Specialization
+### 219. Class Template Partial Specialization
 - Allows the specialization of partial arguments, not all of them
 
-### 146. Typedef, Type Alias & Alias Templates (C++11)
+### 220. Class Template Argument Deduction (CTAD)
+- Allows argument deduction for functions/classes
+- Compiler generated 
+  - Ex) `std::pair p3 {2,5};` integer type is deduced by the compiler
+- User-defined CTAD
+```cpp
+template<typename T> 
+class Data {
+  public:
+  Data(const T &t) {...}
+}
+Data(const char *) -> Data<std::string>; // this is user-defined CTAD
+```
+- Gives a hint to compiler when `const char *` argument is loaded, `std::string` type will be used
+
+
+### 221. Typedef, Type Alias & Alias Templates (C++11)
 - typedef
   - Introduces a name for an existing type
     - Produces a shorter name for existing types
@@ -2669,7 +3460,7 @@ Names<std::string> names;
 Names<int> inames;
 ```
 
-### 147. Type Traits (C++11)
+### 222. Type Traits (C++11)
 - can introspect
   - Find the characteristics of types at compile time
   - Transforms the properties of the type
@@ -2694,10 +3485,232 @@ int main() {
 }
 ```
 
+### 223. Type Traits Suffixes (C++14/C++17)
 
-## Section 13: Lambda Expressions (C++11)
+### 224. static_assert (C++11)
 
-### 150. Callbacks revisited - Function pointers
+### 225. Explicit Object Parameter - I (C++23)
+- Declares the calling object as an explicit parameter through **this** keyword
+- Gives the calling object a name
+- Allows the object to be handled using normal function parameter rules
+- Used to specify object's type, const/reference qualification and value category
+- Syntax: 
+  - `returntype Function (this Type self, ...)`
+  - `template<typename T> returntype Function(this T &&self, ...)`
+- **Deducing this cannot be used in constructors**
+  - For efficient member function calls
+
+### 226. Explicit Object Parameter - II (C++23)
+- Instead of writing up four overloads (&, const&, &&, const&&), a single Self&& can handle them in member function calls
+- From:
+```cxx
+#include<iostream>
+#include<string>
+class Person {
+  std::string m_Name;
+public:
+  Person(const char *input) : m_Name(input) { 
+    std::cout << input <<": const R-value construct\n"; }
+        std::string&  getName() & {std::cout << "&\n"; return m_Name;}
+  const std::string&  getName() const &{std::cout << "const&\n"; return m_Name;}
+        std::string&& getName() && {std::cout << "&&\n"; return std::move(m_Name);}
+  const std::string&& getName() const &&{ std::cout << "const&&\n"; return std::move(m_Name);}
+};
+int main() {
+  Person a1 {"Alice"};
+  const Person a2 {"Jane"};
+  auto x = a1.getName();
+  auto y = a2.getName();
+  auto z = std::move(a1).getName();
+  auto q = std::move(a2).getName();
+  return 0;
+}
+```
+- To:
+```cxx
+#include<iostream>
+#include<string>
+#include<utility>
+class Person {
+  std::string m_Name;
+public:
+  Person(const char *input) : m_Name(input) { 
+    std::cout << input <<": const R-value construct\n"; }
+  template <typename Self> auto&& getName(this Self&& self) { return std::forward<Self>(self).m_Name;}
+};
+int main() {
+  Person a1 {"Alice"};
+  const Person a2 {"Jane"};
+  auto x = a1.getName();
+  auto y = a2.getName();
+  auto z = std::move(a1).getName();
+  auto q = std::move(a2).getName();
+  return 0;
+}
+```
+- However, gcc13 at Ubuntu 24 couldn't compile this code 
+
+### 227. Deducing this (C++23)
+```cxx
+class XXX {
+...
+  template<typename Self>
+  auto && get(this Self &&self) {
+    return std::forward<Self>(self).m_data;
+  }
+};
+```
+
+## Section 14: Concepts (C++20)
+
+### 228. Constraints
+```cxx
+template<typename T>
+T Divide(T a, T b) {
+  static_assert(std::is_floating_point<T>::value, "Only floating number allowed");
+  return a/b;
+}
+```
+- The above code can constrain input type but static_assert is executed when Divide() function is compiled
+- Using std::is_floating_point_v
+```cxx
+template<typename T, std::enable_if_t<std::is_floating_point_v<T>,T>=0>
+T Divide(T a, T b) {
+  return a/b;
+}
+```
+- Different template type for same function signature:
+```cxx
+template<typename T, std::enable_if_t<std::is_integral_v<T>,T>=0>
+void Process(T a) {...} // integer version: short, int, long
+template<typename T, std::enable_if_t<std::is_floating_point_v<T>,T>=0>
+void Process(T a) {...} // floating version: float, double, long double
+```
+- When compiles, the substituion `std::enable_if_t<std::is_integral_v<T>,T>` will work or nullify, yielding non-grammatical syntax like `template<typename T, =0>`. But as another overloading function will work, such substitution failure is not recognized as an error
+  - SFINAE (Substitution Failure Is Not An Error)
+
+### 229. Concepts
+- A new way to apply constraints in generic code
+- A set of requirements that a type must satisfy
+- Requirements are checked at compile-time
+- Can be re-used with multiple templates
+- Better than std::enable_if
+- **requires** keyword
+- A constraint is a compile-time Boolean expression
+- A constraint or a set of constraints can be named through the concept
+- A constraint application: `template<parameter-list> requires constraint-expresion`
+- A concept defintion: `template<paramter-list> concept concept-name = constraint-expression;`
+- Re-using the defined concept: `template<parameter-list> requires concept-name <parameter>`
+- Rewriting a divide function above:
+```cxx
+template<typename T>
+concept FloatingPoint = std::is_floating_point_v<T>;
+//
+template<typename T>
+requires FloatingPoint<T>
+T Divide(T a, T b) {
+  return a/b;
+}
+```
+
+### 230. Applying Constraints
+- Requires clause
+```cxx
+template<typename T>
+requires std::is_floating_point_v<T>
+T Divide(T a, T b) {
+  return a/b;
+}
+```
+- Type constraint
+```cxx
+template<typename T>
+concept FloatingPoint = std::is_floating_point_v<T>;
+//
+template<FloatingPoint T>
+T Divide(T a, T b) {
+  return a/b;
+}
+```
+- Trailing requires clause
+```cxx
+template<typename T>
+concept FloatingPoint = std::is_floating_point_v<T>;
+//
+template<typename T>
+T Divide(T a, T b) requires FloatingPoint<T> {
+  return a/b;
+}
+```
+- Constrained auto
+```cxx
+template<typename T>
+concept FloatingPoint = std::is_floating_point_v<T>;
+//
+auto Divide(FloatingPoint auto a, FloatingPoint auto b) {
+  return a/b;
+}
+```
+- Actually we may use `std::floating_point` which is defined in the <concepts> header
+```cxx
+auto Divide(std::floating_point auto a, std::floating_point auto b) {
+  return a/b;
+}
+```
+
+### 231. Conjunction & Disjunction
+- Constraints can be combined using && and ||
+- Can be grouped using parentheses
+- Disjunction // -  at least one constraint must be satisfied
+- Negation ! - the constraint must not be satisfied
+- Regarding `A || B`, if A is true then B is NOT evaluated (short-circuit)
+```cxx
+template<typename T>
+T Divide(T a, T b) requires std::floating_point<T> || std::integral<T> {
+  return a/b;
+}
+```
+- Or
+```cxx
+template<typename T>
+concept Arithmetic = std::floating_point<T> || std::integral<T>;
+//
+template<typename T>
+T Divide(T a, T b) requires Arithmetic<T> {
+  return a/b;
+}
+```
+- Data type can be coupled with size:
+```cxx
+template<typename T>
+T Divide(T a, T b) requires std::floating_point<T> && (sizeof(T) >=8) {// double or long double only
+  return a/b;
+}
+```
+
+### 232. requires Expression
+- Can specify requirements on expressions and operations
+  - Function call
+  - Arithmetic operation
+  - Member access
+  - Operators
+  - Syntax: `requires (T1 a, T2 b)  { one or  more requirements}`
+```cxx
+template<typename T>
+concept Multipliable = requires (T obj) {
+  obj * obj;
+};
+template<typename T>
+concept Collection = requires (T obj) {
+  obj.size();
+  obj[0];
+  std::cout << obj[0];
+};
+```
+
+## Section 15: Lambda Expressions (C++11)
+
+### 234. Callbacks revisited - Function pointers
 ```cpp
 #include <iostream>
 using Comparator = bool(*)(int,int);
@@ -2730,7 +3743,7 @@ int main() {
   - Function pointers will not be inlined and might not be optimized
   - Function points would be global
 
-### 151. Callbacks - function objects
+### 235. Callbacks - function objects
 - Instead of a function pointer, we may use a member function with operator overloaded() of class/structure (after instantiated), allowing optimization and having function state
 - Function object
   - Functor
@@ -2760,7 +3773,7 @@ int main() {
     - Can be injected as an argument, playing call back function
     - Will have a state (or pre-stored data) from the construction when instantiated
 
-### 152. Lambda Expressions
+### 236. Lambda Expressions
 - Defines an anonymous function object
 - Syntactic sugar for a function object
 - Can be passed as an argument
@@ -2782,7 +3795,7 @@ fnc();  // add '()' after the function label
 ```
 - type of fnc is a class
 
-### 153. Lambda Expressions - Internals
+### 237. Lambda Internals - I
 - How to define return type from Lambda expression
   - Return type will be deduced but explicitly given using `->`
   - `auto fnc = []()->double { return 3.5; } ;`
@@ -2807,7 +3820,9 @@ int main() {
 }
 ```
 
-### 154. Lambda Expressions Capture List - Part I
+### 238. Lambda Internals - II
+
+### 239. Lambda Expressions Capture List - Part I
 - Instead of a structs based functor, lambda expression could be a light solution
 - Capture list using `[]`
   - Pass by value
@@ -2834,7 +3849,7 @@ int main(){
 }
 ```
 
-### 155. Lambda Expressions Capture List - Part II
+### 240. Lambda Expressions Capture List - Part II
 - Multiple captured variables: `[var, var2]() {...}`
 - Multiple captured variables as reference: `[&var, &var2]() {...}`
 - All local variables as values: `[=]() {...}`
@@ -2842,7 +3857,7 @@ int main(){
 - Mixed : `[=, &var]() {...}`
 - All member data : `[this]() {...}`
 
-### 156. Lambda Expressions Capture List - Part III
+### 241. Lambda Expressions Capture List - Part III
 - Nested lambda expression
 ```cpp
 #include <iostream>
@@ -2858,7 +3873,7 @@ int main(){
 ```
 - This prints `10`
 
-### 157. Generalized Lambda Capture (C++14)
+### 242. Generalized Lambda Capture (C++14)
 - Allows the creation of new variables in the capture clause
 - The type of variables are deduced from the expression
 - Those variables must be initialized
@@ -2873,7 +3888,13 @@ auto write = [out=std::move(out)](int x) mutable {
   out << x ;
 };
 ```
-### 158. Assignment
+
+### 244. Capture *this & constexpr Lambda (C++17)
+- Lambda functions might be used to return member data of a class
+- When class object is deleted, the return value from Lambda would be null as the object is gone
+- In order to avoid such case, use `[*this]` instead of ``[this]`, having copy of class data, when class object is generated on heap (using a pointer)
+
+### 248. Assignment
 - Create lambda expressions & their equivalent function objects for the following
   - T Max(T,T)
     - Lesson: When a functor is created, a constructor may not be necessary. 
@@ -2960,15 +3981,100 @@ int main() {
 ```
 - Q: a_MinMax() is not compiled. Why?
 
-## Section 14: STL
+## Section 16: Function Wrappers (C++11)
 
-### 159. Introduction
+### 249. std::function - I
+- A general-purpose function wrapper
+- Can store and invoke and target that can be invoked with operator() (function pointers and function objects)
+- Stored object is called the target
+- This target can be invoked with the same syntax through std::function object
+- Invocation without a target throws std::bad_function_call exception
+- Syntax: `std::function<function signature> object = {callable};`
+- Needs <functional> header
+
+### 250. std::function - II
+```cxx
+#include<iostream>
+#include<functional>
+int SQ(int x) { return x*x; }
+int Add(int x, int y) { return x+y;}
+int Subtract(int x, int y) { return x-y;}
+struct Max {
+  int operator()(int x, int y) const { return x > y ? x: y; }
+};
+int Operation(int x, int y, std::function<int(int,int)> callback) {
+  return callback(x,y);
+}
+int main() {
+  try { std::function<int(int)> f1 = SQ;
+        std::cout << f1(3) << std::endl;
+        Max m{};
+        std::function<int(int,int)> f2 = m;
+        std::cout << m(3,4) << std::endl;
+        std::function<bool(int)>f3 = [](int x) {return x%2 ==0; };
+        std::cout << "IsEven? " << f3(4) << std::endl;
+        std::function<int(int,int)> g1 = Add;
+        std::cout << Operation(3,5,g1) << std::endl; // callback with int(int,int)
+        g1 = Subtract;
+        std::cout << Operation(3,5,g1) << std::endl;
+        std::cout << Operation(3,5,[](int x, int y) {return x*y; }); // callback with lambda function
+  } catch (const std::exception& ex)  {
+      std::cout << "Exception -> " << ex.what() << std::endl;
+  }
+  return 0;
+}
+```
+
+### 251. std::bind - I
+- Wrapper that can bind some arguments to a given function
+- The arguments to the target function are represented using placeholders or directly bound to specific values
+- Placeholders are represented using constant objects of unspecified type in std::placeholders namespace
+  - named_1, _2, ..., _N
+- Syntax: `std::bind(callable, arg1, ... argN);`  
+- Can be useful when we need to change the number of arguments in a function
+  - Supplying default values and creating a new std::bind object, we can reduce the function arguments requirements
+
+### 252. std::bind - II
+```cxx
+#include<iostream>
+#include<functional>
+int Subtract(int x, int y) { return x-y;}
+struct GreaterThan {
+  bool operator() (int x, int y) const { return x > y; }
+};
+int Operation(int x, int y, std::function<int(int,int)> callback) {
+  return callback(x,y);
+}
+int Sum3int(int x, int y, int z) { return x+y+z; }
+int main() {
+  std::function<int(int,int)> f = 
+  std::bind(Subtract, std::placeholders::_1, std::placeholders::_2);
+  std::cout << f(3,2) << std::endl;
+  auto g = std::bind(Subtract, 10,3);
+  std::cout << g() << std::endl; // prints 7
+  auto h = std::bind(GreaterThan{}, std::placeholders::_1, std::placeholders::_2);
+  std::cout << h(5,2) << std::endl;
+  auto f2 = std::bind(Sum3int, std::placeholders::_1, std::placeholders::_2, 0);
+  std::cout << f2(1,2) << std::endl;  
+  return 0;
+}
+```
+
+### 253. std::bind - III
+- std::bind object can be represented using Lambda expression
+  - From `std::function<int(int,int)> f = std::bind(Subtract, std::placeholders::_1, std::placeholders::_2);`
+  - To `auto lmbda = [](auto &&x, auto &&y) { return Subtract(std::forward<decltype(x)>(x),std::forward<decltype(y)>(y)); };`
+
+  
+## Section 17: STL
+
+### 254. Introduction
 - Container types
   - Sequence: array, vector, list, deque, forward_list
   - Associative: set, multiset, map, multimap
   - Unordered: unordered_set, unordered_multiset, unordered_map, unordered_multimap
 
-### 160. std::array(C++11)
+### 255. std::array(C++11)
 - Thin wrapper ver C-style static array
 - Cannot grow
 - Iterator
@@ -2978,15 +4084,15 @@ int main() {
     - Never dereference end(), as it is outside of the container
   - To access value, use `*itr`
 
-### 161. std::vector
+### 256. std::vector
 - Not good for insertion/deletion
 
-### 162. std::deque
+### 257. std::deque
 - Reads as `dek`
 - Similar to vector but good at adding/removal from the beginning
 - Not good for insertion/deletion
 
-### 163. std::list & std::forward_list (C++11)
+### 258. std::list & std::forward_list (C++11)
 - std::list
   - Two way linked list
   - Good at insertion/deletion
@@ -3002,9 +4108,9 @@ forward_list<int> l2 = { 6, 11, 0 };
 int size2 = distance(l2.begin(), l2.end());
 ```
 
-### 164. Sequence Containers Demo code
+### 259. Sequence Containers Demo code
 
-### 165. std::set & std::multiset
+### 260. std::set & std::multiset
 - Implemented as a binary tree
 - Stored as sorted order (ascending or descending)
 - Value acts as a key
@@ -3023,13 +4129,13 @@ if (itr != s.end()) {
 - Cannot modify elements directly
 - Multiset allows copy
 
-### 166. std::map & std::multimap
+### 261. std::map & std::multimap
 - Implemented as a binary tree
 - key vs map
 - key cannot be modified directly
 - If the key doesn't exist, it will allocate with default value per type
 
-### 168. Unordered containers (C++11) - part I
+### 263. Unordered containers (C++11) - part I
 - Unordered containers
   - Associative containers implemented as hash tables
     - Hash table/hash map: data structure which maps keys to value through hash functions which compute an index
@@ -3039,12 +4145,61 @@ if (itr != s.end()) {
 - std::unordered_map: stores pairs
 - iterators are constant
 
-### 169. Unordered containers (C++11) - part II
+### 264. Unordered containers (C++11) - part II
 
-### 170. std::hash (C++11)
+### 265. std::hash (C++11)
 - For user-defined containers
 
-### 172. Big O notation & Performance of containers
+### 270. Structured Bindings (C++17)
+- Allows initialization of multiple variables with the elements or members of an object
+- The object could be object of a class/struct or an array
+- For objects of classes, the member should be **public**
+- The number of variables should match with the number of elements in the object
+- Syntax
+  - `auto [variables] = object;`
+  - `<cv qualifiers> auto &[variables] = object;`
+- Lesson:
+  - For parametrized constructor with `Employee emp{ 123, "John"};`
+    - `Employee(int i, std::string name)` works OK
+    - `Employee(int i, &std::string name)` doesn't work as the "John" is R-value while `&std::string name` gets L-value
+    - `Employee(int i, const &std::string name)` will accept R-value
+```cpp
+#include <iostream>
+#include <string>
+#include <map>
+#include <vector>
+struct Employee {
+  int Id;
+  std::string Name;
+  Employee() = default;
+  Employee(int i, std::string name) : Id(i), Name(name) {}
+};
+int main() {
+  // passing by value
+  Employee emp{ 123, "John"};
+  auto [n, txt] = emp;
+  std::cout << n << " " << txt << std::endl;
+  // passing by reference  
+  auto &[i, name] = emp;
+  i++; name += " is the firstname";
+  std::cout << i << " " << name << std::endl;
+  // mapping of key vs value
+  std::map<std::string, std::string> groupdata {
+    {"firstK", "Piano"}, {"secondK", "Guitar"}
+  };
+  for (auto &[key, value] : groupdata) {
+    std::cout << key << " " << value << std::endl;
+  }
+  // array to individual variables
+  //std::vector<int> myV {11, 33, 22}; not working for structured bindings
+  int myV[] {11,22,33};
+  auto [a,b,c] = myV;
+  std::cout << a << " " << b << " " << c << std::endl;
+  return 0;
+}
+```
+
+### 271. Big O notation & Performance of containers
 - Complexity
   - Amount of time taken by an algorithm to run for input size of *n*
   - Commonly Big-O notation is used
@@ -3063,7 +4218,7 @@ if (itr != s.end()) {
   - Use unordered containers if elements need not to be ordered
   - When sorting is required, use set/map
 
-### 173. Algorithms -Part I
+### 272. Algorithms -Part I
 - STL provides algorithms for common tasks
   - Sorting, removing, searching, numeric, ...
   - More optimized than handwriting
@@ -3071,7 +4226,7 @@ if (itr != s.end()) {
   - Some containers provide specialized versions of algorithms
   - Use <algorithm> header
 
-### 174. Algorithms -Part II
+### 273. Algorithms -Part II
 - Combine algorithm functions with lambda for more flexible programming
 ```cpp
 #include <iostream>
@@ -3120,28 +4275,28 @@ int main() {
 }
 ```
 
-### 175. Container Changes in C++11 - Part I
+### 274. Container Changes in C++11 - Part I
 - Brace list initialization
 - emplace_back()
   - variadic member function
   - creates an object (if it is a container of a Class) then push_back. Same as push_back() for primitive or an existing class object
 
-### 176. Container Changes in C++11 - Part II
+### 275. Container Changes in C++11 - Part II
 - emplace_back() will invoke copy construction for a class object
   - To enable move constructor, not copy constructor, the move operator in the class must be declared with `noexcept`
 
-### 177. Container Changes in C++11 - Part III
+### 276. Container Changes in C++11 - Part III
 - vector size() vs capacity()
   - capacity() is larger than size() usually
   - shrink_fit() will match capacity() with size()
 - std::string supports `.data()` like vector container  
  
-### 178. Container Changes in C++11 - Part IV
+### 277. Container Changes in C++11 - Part IV
 
-### 179. Container Changes in C++11 - Part V
+### 278. Container Changes in C++11 - Part V
 - emplace_hint() might be faster than emplace()
 
-### 180. STL Project
+### 286. STL Project
 - Contact info: First/last name, Primary phone number, secondary phone number, email id, address, company, group(friends, family, coworker, acquaintance)
 - Display all contacts sorted by first or last name (users may choose)
 - Display only first name with primary number
@@ -3201,421 +4356,9 @@ int main() {
 }
 ```
 
-## Section 15: C++ Concurrency
-
-### 182. Concurrency basics
-- Can provide better user experience at GUI
-
-### 183. Thread creation
-- callable: pointer, function, lambda function ...
-- std::thread
-    - Accepts a callable as constructor argument
-    - The callable is executed in a separated thread
-    - The constructor does not wait for the thread to start
-
-### 185. Thread synchronization using std::mutex
-- If mutex is not unlocked after locked, it will hang -> deadlock
-
-### 186. std::lock_guard
-- Destructor is called when leaving the scope
-
-### 187. std::thread functions and std::this_thread namespace
-
-### 188. Task based concurrency - part 1
-```cpp
-#include <future>
-#include <iostream>
-#include <thread>
-#include <chrono>
-void func1() {
-    for (auto &x : {1,2,3,4,5,6,7,8,9}) {
-        std::cout << "." << std::flush;
-        std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    }
-}
-int main() {
-    std::future<void> result = std::async(func1);
-    std::cout << "downloading\n" ;
-    result.get();
-}
-```
-- Template of std::future is the return type of the function callable
-- .get() waits for the thread to close
-- If std::flush is not used, the print of `...` is buffered
-
-### 189. Task based concurrency - part 2
-- std::async
-    - High level concurrency    
-    - Executes a callable object or a function in a separate thread
-    - Returns std::future object that provides access to the result of the callable
-    - future<return_type> async(Callable, args)
-    - future<return_type> async(launch policy, callable, args)
-    - Arguments are passed by value as default
-    - To pass by reference, use std::ref or std::cref for constant reference
-- Launch policy
-    - std::launch::deferred - the task is executed synchronously
-    - std::launch::async - the task is executed asynchronously
-    - Compiler dependency
-    - To force std::async to execute the task asynchronously, use async launch policy explicitly
-        - `std::future<void> result = std::async(std::launch::async, func1);`
-- std::future
-    - Used for communication b/w threads
-    - Has a shared state that can be accessed from a different thread
-    - Created through std::promise object
-        - Created by std::async, that directly returns a future object
-        - std::promise is an input channel
-        - std::future is the output channel
-    - The thread that reads the shared state will wait until the future is ready
-    - The pair of promise/future allows safe data sharing b/w threads
-
-### 190. Launch policies
-```cpp
-#include <future>
-#include <iostream>
-#include <thread>
-#include <chrono>
-int func1(const int&& count) {
-    int sum{};
-    for (int i=0;i<count;i++) {
-        std::cout << "." << std::flush;
-        std::this_thread::sleep_for(std::chrono::milliseconds(300));
-        sum +=i;
-    }
-    return sum;
-}
-int main() {
-    std::future<int> result = std::async(std::launch::async, func1, 10);
-    std::cout << "downloading\n" ;
-    if (result.valid()) {
-        auto sum = result.get();
-        std::cout << sum << std::endl;
-    }
-}
-```
-
-### 191. std::future wait function
-- result.wait_for(4s): returns std::future_status::deferred or std::future_status::ready or std::future_status::timeout
-- result.wait_until(timepoint): 
-
-### 192. std::promise
-- Provides a way to store a value or an exception
-- this is called the shared state
-- This state can be accessed later from another thread through a future object
-- promise/future are two endpoints of a communication channel
-- One operation stores a value in a promise then the other operation will retrieve it through a future asynchronously
-- promise object can be used only once
-```cpp
-#include <future>
-#include <iostream>
-#include <thread>
-#include <chrono>
-int func1(std::promise<int> &inp) {
-    auto f = inp.get_future();
-    std::cout << "waiting for inp\n";
-    auto count = f.get(); // up to here, it is blocked
-    std::cout << "inp received\n";
-    int sum{};
-    for (int i=0;i<count;i++) {
-        std::cout << "." << std::flush;
-        std::this_thread::sleep_for(std::chrono::milliseconds(300));
-        sum +=i;
-    }
-    return sum;
-}
-int main() {
-    std::promise<int> inp;
-    std::future<int> result = std::async(std::launch::async, func1, std::ref(inp));
-    std::cout << "downloading\n" ;
-    std::this_thread::sleep_for(std::chrono::milliseconds(1000));
-    inp.set_value(10);
-    if (result.valid()) {
-        auto sum = result.get();
-        std::cout << sum << std::endl;
-    }
-}
-```
-- Note that the promise (inp) was sent even before it was assigned
-    - .set_value() was applied to setup the value later
-
-### 193. Propagating exception
-- Instead of inp.set_value(), use inp.set_exception
-    - `data.set_exception(std::make_exception_ptr(ex))` for `std::exception &ex`
-
-## Section 16: C++17 Core Language Features
-
-### 195. Deprecated and removed features
-
-### 196. Changes
-- Direct list initialization
-  - Will deduce the type for one element
-  - Not working for multiple elements
-```cpp
-auto a{1}; //OK
-auto b {1,2}; // ill-formed
-```
-
-### 197. Attributes
-- `[[deprecated("...")]]` :  text that could be used to explain the rationale for deprecation and/or to suggest a replacing entity 
-  - Ref: https://en.cppreference.com/w/cpp/language/attributes/deprecated
-- `[[nodiscard]]` :  text that could be used to explain the rationale for why the result should not be discarded 
-  - Return value must be stored
-  - Ref: https://en.cppreference.com/w/cpp/language/attributes/nodiscard
-
-### 198. Feature test macros
-- `__has_include` (C++17)
-  - Can check if a header is available for inclusion or not
-  - Can track the progress of partial implementation of new C++ standards
-  - Can be used with `#if` & `#elif` expressions only
-
-### 199. if & switch with initialization
-- Enhanced if
-  - `if (initialization ; condition) { ... }`
-- Regular if:
-```cpp
-  std::string txt{"hello world"};
-  std::ofstream out {"file.txt"};
-  if (! txt.empty() ) {
-    out << txt;
-  } else {
-    out << "no text";
-  }
-```
-- Enhanced if:
-```cpp
-  if (std::ofstream out {"file.txt"}; ! txt.empty() ) {
-    out << txt;
-  } else {
-    out << "no text";
-  }
-```
-- Note that `out` is not visible outside of if-else statement
-- We may need to check if `out` is nullptr or not 
-```cpp
-  if (std::ofstream out {"file.txt"}; out && !txt.empty() ) {
-    out << txt;
-  } else {
-    //out << "no text"; if out is nullptr, this will crash
-    std::cout << "something happend\n";
-  }
-```
-- `switch` also can use similar initialization
-
-### 200. inline variables
-- Global name must be defined ONCE
-  - Or use `extern` keyword in the header file and the header file can be included in many source files
-  - `inline` (C++17) variable works similarly
-- static member data can be initialized using `inline` inside of the class
-
-### 201. Nested namespace
-
-### 202. noexcept
-- noexcept function pointer must point to another noexcept
-- Regular function pointer can point a regular or noexcept
-```cpp
-void foo() noexcept{}
-void bar() {}
-int main() {
-  // void (*p)();
-  // p = foo;// works
-  // void (*p)() noexcept;
-  // p = foo; // works
-  // void (*p)() noexcept;
-  // p = bar; // not compiled
-  void (*p)() noexcept;
-  p = foo; // works
-  return 0;
-}
-```
-
-### 203. constexpr Lambda
-- Lambda functions might be used to return member data of a class
-- When class object is deleted, the return value from Lambda would be null as the object is gone
-- In order to avoid such case, use `[*this]` instead of ``[this]`, having copy of class data, when class object is generated on heap (using a pointer)
-
-### 204. Structured Bindings
-- Allows initialization of multiple variables with the elements or members of an object
-- The object could be object of a class/struct or an array
-- For objects of classes, the member should be **public**
-- The number of variables should match with the number of elements in the object
-- Syntax
-  - `auto [variables] = object;`
-  - `<cv qualifiers> auto &[variables] = object;`
-- Lesson:
-  - For parametrized constructor with `Employee emp{ 123, "John"};`
-    - `Employee(int i, std::string name)` works OK
-    - `Employee(int i, &std::string name)` doesn't work as the "John" is R-value while `&std::string name` gets L-value
-    - `Employee(int i, const &std::string name)` will accept R-value
-```cpp
-#include <iostream>
-#include <string>
-#include <map>
-#include <vector>
-struct Employee {
-  int Id;
-  std::string Name;
-  Employee() = default;
-  Employee(int i, std::string name) : Id(i), Name(name) {}
-};
-int main() {
-  // passing by value
-  Employee emp{ 123, "John"};
-  auto [n, txt] = emp;
-  std::cout << n << " " << txt << std::endl;
-  // passing by reference  
-  auto &[i, name] = emp;
-  i++; name += " is the firstname";
-  std::cout << i << " " << name << std::endl;
-  // mapping of key vs value
-  std::map<std::string, std::string> groupdata {
-    {"firstK", "Piano"}, {"secondK", "Guitar"}
-  };
-  for (auto &[key, value] : groupdata) {
-    std::cout << key << " " << value << std::endl;
-  }
-  // array to individual variables
-  //std::vector<int> myV {11, 33, 22}; not working for structured bindings
-  int myV[] {11,22,33};
-  auto [a,b,c] = myV;
-  std::cout << a << " " << b << " " << c << std::endl;
-  return 0;
-}
-```
-
-### 205. Expression Evaluation Order
-- Some C macro
-  - Ref: https://docs.microsoft.com/en-us/cpp/preprocessor/predefined-macros?view=msvc-170
-  - `__func__` : the name of the enclosing function
-  - `__FUNCSIG__` : function signature for MSVC
-  - `__PRETTY_FUNCTION__` : function signature for GCC
-    - Ref: https://stackoverflow.com/questions/48857887/pretty-function-in-visual-c
-  - `__DATE__` : compilation date of the current source file
-  - `__FILE__` : the name of the current source file
-  - `__LINE__` : the line number
-  - `__STDC__` : 
-```cpp
-#include<iostream>
-void Print() {
-std::cout << "__func__:" << __func__ << std::endl
-  << "__PRETTY_FUNCTION__: " << __PRETTY_FUNCTION__ << std::endl
-  << "__DATE__:" << __DATE__  << std::endl
-  << "__FILE__:" << __FILE__  << std::endl
-  << "__LINE__:" << __LINE__  << std::endl
-  << "__STDC__:" << __STDC__  << std::endl;
-}
-// << "__FUNCSIG__:" << __FUNCSIG__  << std::endl // for MSVC
-int main() {
-  Print();
-  return 0;
-}
-```
-- Screenshot
-```bash
-$ g++ -std=c++17 205_order/main.cc 
-$ ./a.out 
-__func__:Print
-__PRETTY_FUNCTION__: void Print()
-__DATE__:Apr 30 2022
-__FILE__:205_order/main.cc
-__LINE__:7
-__STDC__:1
-```
-
-### 206. Mandatory Copy Elision - part I
-- https://stackoverflow.com/questions/12953127/what-are-copy-elision-and-return-value-optimization
-- Optimization technique to reduce the number of object creation
-
-### 207. Mandatory Copy Elision - part II
-
-## Section 17: C++17 Template Features
-
-### 208. Class Template Argument Deduction (CTAD)
-- Allows argument deduction for functions/classes
-- Compiler generated 
-  - Ex) `std::pair p3 {2,5};` integer type is deduced by the compiler
-- User-defined CTAD
-```cpp
-template<typename T> 
-class Data {
-  public:
-  Data(const T &t) {...}
-}
-Data(const char *) -> Data<std::string>; // this is user-defined CTAD
-```
-- Gives a hint to compiler when `const char *` argument is loaded, `std::string` type will be used
-
-### 209. Folding Basics
-- Applies a binary operator to a list of values recursively
-  - Results are combined recursively, building up the final result
-  - Variadic template may do similar processes over a template pack
-    - But folding overloads with recursion
-
-### 210. Fold Expressions - Unary folds
-- Unary right fold: (pack op ...)
-- Unary left fold: (... op pack)
-- Binary right fold: (pack op ... op init)
-- Binary left fold: (init op ... op pack)
-```cpp
-#include <iostream>
-// base function
-auto Sum() {  return 0; }
-// variadic template function
-template<typename T, typename ...Args>
-auto Sum(T a, Args...args) { return a + Sum(args...);}
-//Unary right fold
-template<typename...Args>
-auto Sum_UR(Args...args) { return (args + ...);}
-//Unary left fold
-template<typename...Args>
-auto Sum_UL(Args...args) { return (... + args);}
-int main() {
-  std::cout << "Variadic: " << Sum(5,4,3,2,1) << std::endl;
-  std::cout << "Unary right fold: " << Sum_UR(5,4,3,2,1) << std::endl;
-  std::cout << "Unary left fold: " << Sum_UL(5,4,3,2,1) << std::endl;
-  return 0;
-}
-```
-- As there is no initial value in unary folding, empty argument will generate compiler error: `Sum_UR()` will not compile
-
-### 211. Fold Expressions - Binary folds
-```cpp
-//Binary right fold
-template<typename...Args>
-auto Sum_BR(Args...args) { return (args + ... + 0);}
-//Binary left fold
-template<typename...Args>
-auto Sum_BL(Args...args) { return (0+ ... + args);}
-```
-- operators: 
-  - https://en.cppreference.com/w/cpp/language/fold (+ - * / % ^ & | = < > << >> += -= *= /= %= ^= &= |= <<= >>= == != <= >= && || , .* ->*)
-  - Logical AND (&&). The value for the empty pack is true
-  - Logical OR (||). The value for the empty pack is false
-  - The comma operator (,). The value for the empty pack is void()
-```cpp
-#include <iostream>
-template<typename... Args>
-bool AnyOfEven(Args...args) { return(... || (args%2 == 0));}
-template<typename... Args>
-bool AllOfEven(Args...args) { return(... && (args%2 == 0));}
-template<typename... Args, typename Predicate>
-bool AnyOfP(Predicate  p, Args...args) { return(... || p(args));}
-int main() {
-  std::cout << "Any even? " << AnyOfEven(7,8,9) << std::endl;
-  std::cout << "All even? " << AllOfEven(7,8,9) << std::endl;
-  std::cout << "Any even? " << AnyOfP([](int x){return x%2==0;}, 7,8,9) << std::endl;
-  return 0;
-}
-```
-
-### 212. Fold Expressions - Recap
-- Variadic template will generate assembly functions for every recursion but folding will generate only one function
-
-### 213. Type Traits Suffixes
-
-
 ## Seciton 18: C++17 Standard Library Components
 
-
-### 219. std::variant - part I
+### 287. std::variant - part I
 - A type safe replacement for union type
 - Uses the storage of the largest member
 - Members are destroyed outside of scope
@@ -3638,11 +4381,11 @@ int main() {
 }
 ```
 
-### 220. std::variant - part II
+### 288. std::variant - part II
 
-### 221. std::variant - part III
+### 289. std::variant - part III
 
-### 222. std::any
+### 290. std::any
 - Type safety
   - C++ is a strongly typed language
   - Objects are declared with a specific type and that cannot be changed later
@@ -3686,109 +4429,187 @@ int main() {
 }
 ```
 
-### 223. std::string_view - part I
-- Read-only 
-- Can be accessed through .data()
-- Will not work with C string functions as it might not have a null terminator
-- Do not return string view to string from a function
-- Do not assign temporary strings to string views
-- Avoid as class members
+## Section 19: Ranges (C++20)
 
-### 224. std::string_view - part II
+### 291. Algorithms & Iterators
 
-### 225. Filesystem - path
+### 292. Ranges
+
+### 293. Ranges Algorithms Return Types & Constraints
+
+### 294. Ranges with User-Defined Types
+
+### 295. Projections
+
+### 296. Views & Adaptors
+
+### 297. More View Adapters & Pipelining
+
+## Section 20: Low Level Concurrency (C++11)
+
+### 299. Concurrency basics
+- Can provide better user experience at GUI
+
+### 300. Thread creation
+- callable: pointer, function, lambda function ...
+- std::thread
+    - Accepts a callable as constructor argument
+    - The callable is executed in a separated thread
+    - The constructor does not wait for the thread to start
+
+### 303. Thread synchronization using std::mutex
+- If mutex is not unlocked after locked, it will hang -> deadlock
+
+### 304. std::lock_guard
+- Destructor is called when leaving the scope
+
+### 305. std::thread functions and std::this_thread namespace
+
+## Section 21: High Level Concurrency (Task-based Concurrency) (C++11)
+
+### 306. Task based concurrency - part 1
 ```cpp
+#include <future>
 #include <iostream>
-#include <filesystem>
-namespace fs = std::filesystem ;
-void UsingPath() {
-	fs::path selectedPath{R"(E:\Data\Material\C++\Assignments.docx)"} ;
-	std::cout << selectedPath << std::endl;
-	std::cout << selectedPath.string() << std::endl;
-	selectedPath.remove_filename() ;
-	selectedPath /= "newfile" ;
-	if (selectedPath.has_root_name()) {
-		std::cout << "root name\t = " << selectedPath.root_name().string() << std::endl;
-	}
-	if (selectedPath.has_root_path()) {
-		std::cout << "root path\t = " << selectedPath.root_path().string() << std::endl;
-	}
-	if (selectedPath.has_root_directory()) {
-		std::cout << "root directory\t = " << selectedPath.root_directory().string() << std::endl;
-	}
-	if (selectedPath.has_parent_path()) {
-		std::cout << "parent path\t = " << selectedPath.parent_path().string() << std::endl;
-	}
-	if (selectedPath.has_relative_path()) {
-		std::cout << "relative path\t = " << selectedPath.relative_path().string() << std::endl;
-	}
-	if (selectedPath.has_filename()) {
-		std::cout << "filename\t = " << selectedPath.filename().string() << std::endl;
-	}
-	if (selectedPath.has_stem()) {
-		std::cout << "stem part \t = " << selectedPath.stem().string() << std::endl;
-	}
-	if (selectedPath.has_extension()) {
-		std::cout << "extension\t = " << selectedPath.extension().string() << std::endl;
-	}
+#include <thread>
+#include <chrono>
+void func1() {
+    for (auto &x : {1,2,3,4,5,6,7,8,9}) {
+        std::cout << "." << std::flush;
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    }
+}
+int main() {
+    std::future<void> result = std::async(func1);
+    std::cout << "downloading\n" ;
+    result.get();
 }
 ```
+- Template of std::future is the return type of the function callable
+- .get() waits for the thread to close
+- If std::flush is not used, the print of `...` is buffered
 
-### 226. Filesystem - directory_entry
+### 307. Task based concurrency - part 2
+- std::async
+    - High level concurrency    
+    - Executes a callable object or a function in a separate thread
+    - Returns std::future object that provides access to the result of the callable
+    - future<return_type> async(Callable, args)
+    - future<return_type> async(launch policy, callable, args)
+    - Arguments are passed by value as default
+    - To pass by reference, use std::ref or std::cref for constant reference
+- Launch policy
+    - std::launch::deferred - the task is executed synchronously
+    - std::launch::async - the task is executed asynchronously
+    - Compiler dependency
+    - To force std::async to execute the task asynchronously, use async launch policy explicitly
+        - `std::future<void> result = std::async(std::launch::async, func1);`
+- std::future
+    - Used for communication b/w threads
+    - Has a shared state that can be accessed from a different thread
+    - Created through std::promise object
+        - Created by std::async, that directly returns a future object
+        - std::promise is an input channel
+        - std::future is the output channel
+    - The thread that reads the shared state will wait until the future is ready
+    - The pair of promise/future allows safe data sharing b/w threads
+
+### 308. Launch policies
 ```cpp
-void TraversingDirectory(std::string_view file) {
-	fs::path currentPath{file} ;
-	std::vector<fs::directory_entry> dir_entries{} ;
-	for(const auto & dir_entry : fs::directory_iterator{currentPath}) {
-		dir_entries.push_back(dir_entry) ;
-	}
-	std::partition(dir_entries.begin(), dir_entries.end(), [](const fs::directory_entry & de) {
-		return de.is_directory() ;
-	}) ;
-	for(const auto &dir_entry : dir_entries) {
-		switch(const auto &p = dir_entry.path() ;/*dir_entry.status().type()*/ fs::status(p).type()) {
-		case fs::file_type::directory:
-			std::cout << "[DIR]\t" << p.string() << std::endl; 
-			break ;
-		case fs::file_type::regular:
-			std::cout << '\t' << p.string() << '\t' << dir_entry.file_size() << std::endl; 
-			break ;
-		}
-	}
+#include <future>
+#include <iostream>
+#include <thread>
+#include <chrono>
+int func1(const int&& count) {
+    int sum{};
+    for (int i=0;i<count;i++) {
+        std::cout << "." << std::flush;
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        sum +=i;
+    }
+    return sum;
+}
+int main() {
+    std::future<int> result = std::async(std::launch::async, func1, 10);
+    std::cout << "downloading\n" ;
+    if (result.valid()) {
+        auto sum = result.get();
+        std::cout << sum << std::endl;
+    }
 }
 ```
 
-### 227. Filesystem - directory functions
-- `create_directory()` returns true/false by the status 
+### 309. std::future wait function
+- result.wait_for(4s): returns std::future_status::deferred or std::future_status::ready or std::future_status::timeout
+- result.wait_until(timepoint): 
 
-### 228. Filesystem - Permissions
+### 310. std::promise
+- Provides a way to store a value or an exception
+- this is called the shared state
+- This state can be accessed later from another thread through a future object
+- promise/future are two endpoints of a communication channel
+- One operation stores a value in a promise then the other operation will retrieve it through a future asynchronously
+- promise object can be used only once
 ```cpp
-void demo_perms(fs::perms p)
-{
-    std::cout << ((p & fs::perms::owner_read) != fs::perms::none ? "r" : "-")
-              << ((p & fs::perms::owner_write) != fs::perms::none ? "w" : "-")
-              << ((p & fs::perms::owner_exec) != fs::perms::none ? "x" : "-")
-              << ((p & fs::perms::group_read) != fs::perms::none ? "r" : "-")
-              << ((p & fs::perms::group_write) != fs::perms::none ? "w" : "-")
-              << ((p & fs::perms::group_exec) != fs::perms::none ? "x" : "-")
-              << ((p & fs::perms::others_read) != fs::perms::none ? "r" : "-")
-              << ((p & fs::perms::others_write) != fs::perms::none ? "w" : "-")
-              << ((p & fs::perms::others_exec) != fs::perms::none ? "x" : "-")
-              << '\n';
+#include <future>
+#include <iostream>
+#include <thread>
+#include <chrono>
+int func1(std::promise<int> &inp) {
+    auto f = inp.get_future();
+    std::cout << "waiting for inp\n";
+    auto count = f.get(); // up to here, it is blocked
+    std::cout << "inp received\n";
+    int sum{};
+    for (int i=0;i<count;i++) {
+        std::cout << "." << std::flush;
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        sum +=i;
+    }
+    return sum;
 }
-void Permissions(std::string_view file) {
-	fs::path file_to_modify{file} ;
-	if(!fs::exists(file_to_modify)) {
-		std::cout << "Path does not exist = >" << file_to_modify.string() << std::endl ;
-		return ;
-	}
-	auto perm = fs::status(file_to_modify).permissions() ;
-	demo_perms(perm) ;
-	std::cout << "Changing permissions\n" ;
-	fs::permissions(file_to_modify,fs::perms::owner_write, fs::perm_options::add) ;
-	perm = fs::status(file_to_modify).permissions() ;
-	demo_perms(perm) ;
+int main() {
+    std::promise<int> inp;
+    std::future<int> result = std::async(std::launch::async, func1, std::ref(inp));
+    std::cout << "downloading\n" ;
+    std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+    inp.set_value(10);
+    if (result.valid()) {
+        auto sum = result.get();
+        std::cout << sum << std::endl;
+    }
+}
 ```
+- Note that the promise (inp) was sent even before it was assigned
+    - .set_value() was applied to setup the value later
+
+### 311. Propagating exception
+- Instead of inp.set_value(), use inp.set_exception
+    - `data.set_exception(std::make_exception_ptr(ex))` for `std::exception &ex`
+
+## Section 16: C++17 Core Language Features
+
+### 195. Deprecated and removed features
+
+### 196. Changes
+- Direct list initialization
+  - Will deduce the type for one element
+  - Not working for multiple elements
+```cpp
+auto a{1}; //OK
+auto b {1,2}; // ill-formed
+```
+
+### 198. Feature test macros
+- `__has_include` (C++17)
+  - Can check if a header is available for inclusion or not
+  - Can track the progress of partial implementation of new C++ standards
+  - Can be used with `#if` & `#elif` expressions only
+
+
+### 201. Nested namespace
+
+## Section 17: C++17 Template Features
 
 ### 229. Parallel Algorithms - part I
 - C++17 provides overloads to STL algorithms with parallel execution
