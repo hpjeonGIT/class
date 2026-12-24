@@ -93,7 +93,7 @@ cat("Took", as.numeric(t1-t0,units="secs"), "sec\n")
 
 <img src="./deseq2_rprof.png" height="300">
 
-- As seen above, fitDisp in DESeq2 is not signficant, and openmp parallelization will not reduce walltime significantly
+- As seen above, fitDisp in DESeq2 is not signficant, and openmp parallelization will not reduce walltime much
 - From R code side, we need to find how to accelerate trimmedCellVariance()
   - cellMeans <- matrix()
   - varEst <- matrix()
@@ -117,6 +117,124 @@ cat("Took", as.numeric(t1-t0,units="secs"), "sec\n")
 - 1 => 178sec
 - 2 => 165sec
 
+### apply() vs lapply() vs sapply() vs tapply()
+- Ref: https://www.geeksforgeeks.org/r-language/apply-lapply-sapply-and-tapply-in-r/
+- apply(matrix, 1 or 2, function): over row(=1) or column(=2) wise, apply function and values are returned
+```R
+m1 <- matrix(C<-(1:10), nrow=3, ncol=10)
+m1
+cat("sum accross rows:", apply(m1,1,sum))
+cat("sum accross cols:", apply(m1,2,sum))
+```
+- lapply(x, fun)
+  - x: list or vector or dataframe
+  - fun: function to be applied
+  - l
+```R  
+fruits <- c("apple","banana", "mango")
+x = lapply(fruits, toupper)
+typeof(x) # list
+summary(x)
+cat(x[[1]]) # APPLE
+```
+- sapply(): similar to lapply() but stores as a vector
+  - Option simplify=FALSE will return as a list
+```R
+y = sapply(fruits,toupper)
+typeof(y) # "character
+cat(y) # APPLE BANANA MANGO  - cat(x) will not work
+z = sapply(fruits,toupper, simplify=FALSE)
+typeof(z) # list
+#cat(z0) # not working
+```
+- tapply(x,index,fun): applies over subset as defined in index
+
+### How to parallelize sapply?
+- For sapply(): `result <- sapply(x, FUN)`
+- We may use future.apply
+```R
+install.packages("future.apply")
+library(future.apply)
+nthreads <- as.integer(Sys.getenv("OMP_NUM_THREADS",unset="1"))
+plan(multisession,workers=nthreads)
+result <- future_sapply(x, FUN, future.seed=TRUE)
+```
+- From core.R:
+```R
+  cellMeans <- matrix(sapply(levels(cells), function(lvl) {
+    n <- sum(cells==lvl)
+    apply(cnts[,cells==lvl,drop=FALSE],1,mean,trim=trimratio[trimfn(n)])
+  }),
+                      nrow=nrow(cnts))
+...
+  varEst <- matrix(sapply(levels(cells), function(lvl) {
+    n <- sum(cells==lvl)
+    # scale due to trimming of large squares, by e.g. 1/mean(rnorm(1e6)^2,trim=1/8)
+    scale.c <- c(2.04, 1.86, 1.51)[trimfn(n)]
+    scale.c * apply(sqerror[,cells==lvl,drop=FALSE],1,mean,trim=trimratio[trimfn(n)])
+  }),
+                   nrow=nrow(sqerror))
+```
+- To:
+```R
+  plan(multisession,workers=nthreads)
+  cellMeans <- matrix(
+  future_sapply(levels(cells), function(lvl) {
+    n <- sum(cells==lvl)
+    apply(cnts[,cells==lvl,drop=FALSE],1,mean,trim=trimratio[trimfn(n)])
+  }, future.seed=TRUE),
+                      nrow=nrow(cnts))
+  qmat <- cellMeans[,as.integer(cells),drop=FALSE]
+  sqerror <- (cnts - qmat)^2
+  varEst <- matrix(
+  future_sapply(levels(cells), function(lvl) {
+    n <- sum(cells==lvl)
+    # scale due to trimming of large squares, by e.g. 1/mean(rnorm(1e6)^2,trim=1/8)
+    scale.c <- c(2.04, 1.86, 1.51)[trimfn(n)]
+    scale.c * apply(sqerror[,cells==lvl,drop=FALSE],1,mean,trim=trimratio[trimfn(n)])
+  }, future.seed=TRUE),
+                   nrow=nrow(sqerror))
+  plan(sequential)
+```
+- It works (sometimes crashes though) but much slower than sapply()
+- trimmedCellVariance() is called in the end, it may not be the cause of main consumption
+
+### Parallel option in DESeq
+- BiocParallelParam: 
+  - https://bioconductor.org/packages/devel/bioc/vignettes/BiocParallel/inst/doc/Introduction_To_BiocParallel.html
+  - bplapply, bpmapply, pbvec provides parallel iteration/operation over list, files, and vectors
+```R
+if (!requireNamespace("BiocManager", quietly = TRUE))
+    install.packages("BiocManager")
+BiocManager::install("BiocParallel")
+library(BiocParallel)
+FUN <- function(x) {round(sqrt(x),4)}
+param <- SnowParam(workers = 2, type = "SOCK")
+bplapply(1:4, FUN, BPPARAM = param)
+```
+- `DESeq(dds,parallel=TRUE, BPPARAM=BiocParallel::SnowParam(type="MPI", workers=2))` enables parallelization even using Rmpi (or SNOW package)
+- However, task-based parallelism seems to be implemented, and the overhead might be high. Bare-MPI implementation might work?
+  - Serial: 4.4sec
+  - `BPPARAM=BiocParallel::SnowParam(workers=2)`: 23.5sec (!)
+  - Bare MPI x2: 5.4sec
+
+
+### Rmpi implementation in parallel.R of DESeq2
+- From: 
+```R
+  object <- do.call(rbind, bplapply(levels(idx), function(l) {
+    estimateDispersionsGeneEst(object[idx == l,], quiet=TRUE, modelMatrix=modelMatrix, minmu=minmu)
+  }, BPPARAM=BPPARAM))
+```
+- To:
+```R
+  res <- estimateDispersionsGeneEst(object[idx == mpi.my_id,], quiet=TRUE, modelMatrix=modelMatrix, minmu=minmu)
+  tmp <- mpi.allgather.Robj(obj=res,comm=0)
+  object <- do.call(rbind,tmp)
+  if (mpi.my_rank ==0 ) cat("*******", typeof(object), "*********") # S4
+```
+- In Rmpi, mpi.allghather.Robj() can handle variables of different size, like allgatherv()
+- Up to 1M data are tested but no benefit is confirmed. So far, just openmp over Rcpp seems yielding some benefit
 
 ## pwalign
 - A sample Rscript from gemini for profiling test
