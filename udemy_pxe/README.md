@@ -400,6 +400,163 @@ sre@pxe:~$ ssh ubuntu@node01.bench.internal hostname -f
 Warning: Permanently added 'node01.bench.internal' (ED25519) to the list of known hosts.
 node01.bench.internal
 ```
+- Log in to gpu01.
+- Run stress-ng for ten minutes.
+- Read the memory error summary and the kernel log.
+```bash
+ops@mgmt01:~/server-infrastructure$ ssh ubuntu@10.20.0.11
+Welcome to Ubuntu 24.04.3 LTS (GNU/Linux 6.8.0-87-generic x86_64)
+ 
+ * Documentation:  https://help.ubuntu.com
+ 
+  System information as of Tue, 10 Nov 2026 08:21:24 UTC
+ 
+  System load:  0.08               Processes:             612
+  Usage of /:   0.9% of 879.05GB   Users logged in:       0
+  Memory usage: 1%                 IPv4 address for eno1.20: 10.20.0.11
+ 
+Last login: never
+ubuntu@gpu01:~$ sudo stress-ng --cpu 64 --vm 8 --vm-bytes 80% --timeout 10m --metrics-brief
+stress-ng: info:  [48211] setting to a 10 mins, 0 secs run per stressor
+stress-ng: info:  [48211] dispatching hogs: 64 cpu, 8 vm
+stress-ng: info:  [48211] skipped: 0
+stress-ng: info:  [48211] passed: 72: cpu (64) vm (8)
+stress-ng: info:  [48211] failed: 0
+stress-ng: metrc: [48211] stressor       bogo ops real time  usr time  sys time   bogo ops/s     bogo ops/s
+stress-ng: metrc: [48211]                           (secs)    (secs)    (secs)   (real time) (usr+sys time)
+stress-ng: metrc: [48211] cpu            41528376    600.00  38298.41      2.07     69213.96        1084.28
+stress-ng: metrc: [48211] vm             89431102    600.02   3611.74   1183.90    149047.54       18648.60
+stress-ng: info:  [48211] successful run completed in 10 mins, 0.04 secs
+ubuntu@gpu01:~$ sudo ras-mc-ctl --summary
+No Memory errors.
+ 
+No PCIe AER errors.
+ 
+No Extlog errors.
+ 
+No MCE errors.
+ubuntu@gpu01:~$ sudo dmesg | grep -iE "mce|edac|thermal"
+ubuntu@gpu01:~$ exit
+logout
+Connection to 10.20.0.11 closed.
+ops@mgmt01:~/server-infrastructure$ 
+```
+- List the NVMe drives.
+- Check SMART on an OS disk and the NVMe log of a data disk.
+- Run a 60-second random-read benchmark.
+```bash
+ops@mgmt01:~/server-infrastructure$ ssh ubuntu@10.20.0.11
+Welcome to Ubuntu 24.04.3 LTS (GNU/Linux 6.8.0-87-generic x86_64)
+ 
+ * Documentation:  https://help.ubuntu.com
+ 
+  System information as of Tue, 10 Nov 2026 08:32:23 UTC
+ 
+  System load:  0.08               Processes:             612
+  Usage of /:   0.9% of 879.05GB   Users logged in:       0
+  Memory usage: 1%                 IPv4 address for eno1.20: 10.20.0.11
+ 
+Last login: never
+ubuntu@gpu01:~$ sudo nvme list
+Node                  Generic               SN                   Model                                    Namespace  Usage                      Format           FW Rev
+--------------------- --------------------- -------------------- ---------------------------------------- ---------- -------------------------- ---------------- --------
+/dev/nvme0n1          /dev/ng0n1            PHAXJ7K001A3P8     RS Enterprise NVMe RI U.2 3.84TB        0x1          3.84  TB /   3.84  TB    512   B +  0 B   1.2.8
+/dev/nvme1n1          /dev/ng1n1            PHAXJ7K002A3P8     RS Enterprise NVMe RI U.2 3.84TB        0x1          3.84  TB /   3.84  TB    512   B +  0 B   1.2.8
+/dev/nvme2n1          /dev/ng2n1            PHAXJ7K003A3P8     RS Enterprise NVMe RI U.2 3.84TB        0x1          3.84  TB /   3.84  TB    512   B +  0 B   1.2.8
+/dev/nvme3n1          /dev/ng3n1            PHAXJ7K004A3P8     RS Enterprise NVMe RI U.2 3.84TB        0x1          3.84  TB /   3.84  TB    512   B +  0 B   1.2.8
+/dev/nvme4n1          /dev/ng4n1            PHAXJ7K005A3P8     RS Enterprise NVMe RI U.2 3.84TB        0x1          3.84  TB /   3.84  TB    512   B +  0 B   1.2.8
+/dev/nvme5n1          /dev/ng5n1            PHAXJ7K006A3P8     RS Enterprise NVMe RI U.2 3.84TB        0x1          3.84  TB /   3.84  TB    512   B +  0 B   1.2.8
+/dev/nvme6n1          /dev/ng6n1            PHAXJ7K007A3P8     RS Enterprise NVMe RI U.2 3.84TB        0x1          3.84  TB /   3.84  TB    512   B +  0 B   1.2.8
+/dev/nvme7n1          /dev/ng7n1            PHAXJ7K008A3P8     RS Enterprise NVMe RI U.2 3.84TB        0x1          3.84  TB /   3.84  TB    512   B +  0 B   1.2.8
+ubuntu@gpu01:~$ sudo smartctl -H /dev/sda
+smartctl 7.4 2023-08-01 r5530 [x86_64-linux-6.8.0-87-generic] (local build)
+ 
+=== START OF READ SMART DATA SECTION ===
+SMART overall-health self-assessment test result: PASSED
+ 
+ubuntu@gpu01:~$ sudo nvme smart-log /dev/nvme0n1
+Smart Log for NVME device:nvme0n1 namespace-id:ffffffff
+critical_warning                        : 0
+temperature                             : 34 °C (307 K)
+available_spare                         : 100%
+available_spare_threshold               : 10%
+percentage_used                         : 0%
+data_units_read                         : 1,204
+data_units_written                      : 318
+power_on_hours                          : 41
+unsafe_shutdowns                        : 2
+media_errors                            : 0
+num_err_log_entries                     : 0
+ubuntu@gpu01:~$ sudo fio --name=randread --filename=/dev/nvme0n1 --rw=randread --bs=4k --iodepth=64 --numjobs=4 --runtime=60 --time_based --direct=1 --ioengine=libaio --group_reporting --readonly
+randread: (g=0): rw=randread, bs=(R) 4096B-4096B, (W) 4096B-4096B, (T) 4096B-4096B, ioengine=libaio, iodepth=64
+...
+fio-3.36
+Starting 4 processes
+Jobs: 4 (f=4): [r(4)][100.0%][r=2391MiB/s][r=612k IOPS][eta 00m:00s]
+randread: (groupid=0, jobs=4): err= 0: pid=51877
+  read: IOPS=612k, BW=2391MiB/s (2508MB/s)(140.1GiB/60001msec)
+    slat (nsec): min=1210, max=412008, avg=2988.41, stdev=1422.07
+    clat percentiles (usec):
+     |  1.00th=[  180],  5.00th=[  235], 50.00th=[   396], 90.00th=[   578],
+     | 99.00th=[   816], 99.90th=[  1483], 99.99th=[  3294]
+  cpu          : usr=6.91%, sys=24.30%, ctx=9412877, majf=0, minf=312
+ 
+Run status group 0 (all jobs):
+   READ: bw=2391MiB/s (2508MB/s), io=140.1GiB, run=60001-60001msec
+ubuntu@gpu01:~$ exit
+logout
+Connection to 10.20.0.11 closed.
+ops@mgmt01:~/server-infrastructure$ 
+```
+- Read temperature, power and ECC counters.
+- Run the level 3 DCGM diagnostic.
+- Search the kernel log for Xid.
+```bash
+ops@mgmt01:~/server-infrastructure$ ssh ubuntu@10.20.0.11
+Welcome to Ubuntu 24.04.3 LTS (GNU/Linux 6.8.0-87-generic x86_64)
+ 
+ * Documentation:  https://help.ubuntu.com
+ 
+  System information as of Tue, 10 Nov 2026 08:34:15 UTC
+ 
+  System load:  0.08               Processes:             612
+  Usage of /:   0.9% of 879.05GB   Users logged in:       0
+  Memory usage: 1%                 IPv4 address for eno1.20: 10.20.0.11
+ 
+Last login: never
+ubuntu@gpu01:~$ nvidia-smi --query-gpu=index,name,temperature.gpu,power.draw,memory.total,ecc.errors.uncorrected.volatile.total --format=csv
+index, name, temperature.gpu, power.draw [W], memory.total [MiB], ecc.errors.uncorrected.volatile.total
+0, NVIDIA L40S, 31, 33.40 W, 46068 MiB, 0
+1, NVIDIA L40S, 32, 34.40 W, 46068 MiB, 0
+2, NVIDIA L40S, 33, 35.40 W, 46068 MiB, 0
+3, NVIDIA L40S, 34, 36.40 W, 46068 MiB, 0
+ubuntu@gpu01:~$ sudo dcgmi diag -r 3
+Successfully ran diagnostic for group.
++---------------------------+------------------------------------------------+
+| Diagnostic                | Result                                         |
++===========================+================================================+
+|-----  Metadata  ----------+------------------------------------------------|
+| DCGM Version              | 4.1.1                                          |
+| Driver Version Detected   | 570.195.03                                     |
+| GPU Device IDs Detected   | 26b9,26b9,26b9,26b9                            |
+|-----  Deployment  --------+------------------------------------------------|
+| software                  | Pass                                           |
++-----  Hardware  ----------+------------------------------------------------+
+| memory                    | Pass                                           |
+| diagnostic                | Pass                                           |
++-----  Integration  -------+------------------------------------------------+
+| pcie                      | Pass                                           |
++-----  Stress  ------------+------------------------------------------------+
+| targeted_stress           | Pass                                           |
+| targeted_power            | Pass                                           |
+| memory_bandwidth          | Pass                                           |
++---------------------------+------------------------------------------------+
+ubuntu@gpu01:~$ sudo journalctl -k -b | grep -i xid
+ubuntu@gpu01:~$ exit
+logout
+Connection to 10.20.0.11 closed.
+ops@mgmt01:~/server-infrastructure$ 
+```
 
 ### 15. Inside the running system: boot record, names, packages, drivers
 - What every fresh server needs
@@ -2695,6 +2852,7 @@ gpu01 | SUCCESS => {
 - Steps 3.5 & 3.6
   - Read playbooks/baseline.yml.
   - Run the syntax check.
+  - `sshd -T` checks your SSH configuration files for validity
 ```bash
 ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
 ops@mgmt01:~/server-infrastructure$ cat playbooks/baseline.yml
@@ -3785,9 +3943,10 @@ ssh: connect to host 10.20.0.11 port 22: Connection timed out
 
 ### 61. One identity for people: directory, enrolment, login rules
 - FreeIPA
-  - Directory over LDAP
+  - Directory over LDAP (Linux counter part of Microsoft Active directory)
   - Kerberos realm: checks passwords
   - Login rules: who/where
+
 
 ### 62. Lab: FreeIPA, every server joined, and the login rules
 - Steps 3.10 - 3.12
@@ -4573,6 +4732,7 @@ ops@mgmt01:~/server-infrastructure$
 - Create the rule for administrators, then the rule for researchers.
 - Only then disable allow_all.
 - Test three cases with hbactest.
+  - Testing Host-Based Access Control (HBAC) rules: Ex) `ipa hbactest --user mei --host ws-research01.lab.internal --service sshd`
 - Give administrators sudo through the directory.
 ```bash
 ops@mgmt01:~/server-infrastructure$ ssh cloud-user@idm01.lab.internal
@@ -5014,75 +5174,5256 @@ ops@mgmt01:~/server-infrastructure$
 ## Section 7: GPU driver, containers, Slurm and storage
 
 ### 66. The GPU driver under Secure Boot
+- Look before you install
+  - lspci: GPUs on the bus
+  - mokutil: secure boot on?
+  - uname -r: kernel version
+- Two ways to a signed driver
+  - Distrubutio signed
+    - Prebuilt + key trusted
+  - Built on site
+    - Your own key + enroll at console
+- **Do not disable secure boot**
+
 ### 67. Lab: probe gpu01, install the driver, roll it out
+- Steps 4.1 - 4.3
+  - Log in to gpu01.
+  - List the NVIDIA devices, the Secure Boot state and the kernel.
+  - Confirm there is no driver yet.
+```bash
+ops@mgmt01:~/server-infrastructure$ ssh ubuntu@10.20.0.11
+Welcome to Ubuntu 24.04.3 LTS (GNU/Linux 6.8.0-87-generic x86_64)
+ 
+ * Documentation:  https://help.ubuntu.com
+ 
+  System information as of Tue, 10 Nov 2026 07:15:02 UTC
+ 
+  System load:  0.08               Processes:             612
+  Usage of /:   0.9% of 879.05GB   Users logged in:       0
+  Memory usage: 1%                 IPv4 address for eno1.20: 10.20.0.11
+ 
+Last login: never
+ubuntu@gpu01:~$ lspci | grep -i nvidia
+31:00.0 Ethernet controller: NVIDIA Networking MT2892 Family [ConnectX-6 Dx]
+31:00.1 Ethernet controller: NVIDIA Networking MT2892 Family [ConnectX-6 Dx]
+17:00.0 3D controller: NVIDIA Corporation AD102GL [L40S] (rev a1)
+65:00.0 3D controller: NVIDIA Corporation AD102GL [L40S] (rev a1)
+b1:00.0 3D controller: NVIDIA Corporation AD102GL [L40S] (rev a1)
+ca:00.0 3D controller: NVIDIA Corporation AD102GL [L40S] (rev a1)
+ubuntu@gpu01:~$ mokutil --sb-state
+SecureBoot enabled
+ubuntu@gpu01:~$ uname -r
+6.8.0-87-generic
+ubuntu@gpu01:~$ nvidia-smi # no driver-yet
+nvidia-smi: command not found
+ubuntu@gpu01:~$ exit
+logout
+Connection to 10.20.0.11 closed.
+```
+- Read the approval variable and the play.
+- Run it on gpu01.
+- Look at nvidia-smi and the kernel log.
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ cat group_vars/gpu.yml
+---
+# Set to true only after the repository signature, the pinned branch and the
+# kernel / driver / CUDA compatibility matrix were reviewed (change CHG-2026-1107).
+nvidia_repo_approved: true
+nvidia_driver_branch: "570"
+expected_gpu_count: 4
+ops@mgmt01:~/server-infrastructure$ cat playbooks/gpu-driver.yml
+---
+- name: Install approved GPU driver
+  hosts: compute
+  become: true
+  serial: 1
+ 
+  pre_tasks:
+    - name: Require approved NVIDIA repository
+      ansible.builtin.assert:
+        that:
+          - nvidia_repo_approved | default(false) | bool
+ 
+  tasks:
+    - name: Install the signed open driver and its prebuilt module
+      ansible.builtin.apt:
+        name:
+          - "nvidia-driver-{{ nvidia_driver_branch }}-open"
+          - "linux-modules-nvidia-{{ nvidia_driver_branch }}-open-{{ ansible_kernel }}"
+        state: present
+      register: driver_install
+ 
+    - name: Hold the kernel, the driver module and the driver
+      ansible.builtin.dpkg_selections:
+        name: "{{ item }}"
+        selection: hold
+      loop:
+        - "linux-image-{{ ansible_kernel }}"
+        - "linux-modules-nvidia-{{ nvidia_driver_branch }}-open-{{ ansible_kernel }}"
+        - "nvidia-driver-{{ nvidia_driver_branch }}-open"
+ 
+    - name: Reboot if driver changed
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+      when: driver_install.changed
+ 
+    - name: Query installed GPUs
+      ansible.builtin.command: nvidia-smi -L
+      register: gpu_probe
+      changed_when: false
+ 
+    - name: Verify expected GPU count
+      ansible.builtin.assert:
+        that:
+          - gpu_probe.stdout_lines | length == expected_gpu_count
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/gpu-driver.yml --limit gpu01
+ 
+PLAY [Install approved GPU driver] *********************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu01]
+ 
+TASK [Require approved NVIDIA repository] **************************************
+ok: [gpu01] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install the signed open driver and its prebuilt module] ******************
+changed: [gpu01]
+ 
+TASK [Hold the kernel, the driver module and the driver] ***********************
+changed: [gpu01]
+ 
+TASK [Reboot if driver changed] ************************************************
+changed: [gpu01]
+ 
+TASK [Query installed GPUs] ****************************************************
+ok: [gpu01]
+ 
+TASK [Verify expected GPU count] ***********************************************
+ok: [gpu01]
+ 
+PLAY RECAP *********************************************************************
+gpu01                      : ok=7    changed=3    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+ 
+ops@mgmt01:~/server-infrastructure$ ansible -i inventories/production.ini gpu01 -m ansible.builtin.command -a "nvidia-smi"
+gpu01 | CHANGED | rc=0 >>
+Tue Nov 10 07:18:03 2026
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 570.195.03             Driver Version: 570.195.03     CUDA Version: 12.8     |
+|-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA L40S                    Off |   00000000:17:00.0 Off |                    0 |
+| N/A   31C    P8             33W /  350W |       1MiB /  46068MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+|   1  NVIDIA L40S                    Off |   00000000:65:00.0 Off |                    0 |
+| N/A   32C    P8             34W /  350W |       1MiB /  46068MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+|   2  NVIDIA L40S                    Off |   00000000:B1:00.0 Off |                    0 |
+| N/A   33C    P8             35W /  350W |       1MiB /  46068MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+|   3  NVIDIA L40S                    Off |   00000000:CA:00.0 Off |                    0 |
+| N/A   34C    P8             36W /  350W |       1MiB /  46068MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+ 
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+ops@mgmt01:~/server-infrastructure$ ansible -i inventories/production.ini gpu01 -m ansible.builtin.command -a "nvidia-smi -L"
+gpu01 | CHANGED | rc=0 >>
+GPU 0: NVIDIA L40S (UUID: GPU-75b95685-824e-5620-79da-12ff2afa8452)
+GPU 1: NVIDIA L40S (UUID: GPU-aab4fcfc-b908-342b-fed5-bb8ea6e20d95)
+GPU 2: NVIDIA L40S (UUID: GPU-0bc20997-14da-9a0a-6fe2-c1e1332b71cc)
+GPU 3: NVIDIA L40S (UUID: GPU-40bdb00e-4b94-7815-f4de-6a70af12fb0f)
+ops@mgmt01:~/server-infrastructure$ ansible -i inventories/production.ini gpu01 -b -m ansible.builtin.shell -a "journalctl -k -b | grep -Ei 'NVRM|Xid'"
+gpu01 | CHANGED | rc=0 >>
+Nov 10 07:17:57 gpu01 kernel: NVRM: loading NVIDIA UNIX Open Kernel Module for x86_64  570.195.03  Release Build
+```
+- Run the play on all compute nodes.
+- List the GPUs across the fleet.
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/gpu-driver.yml
+ 
+PLAY [Install approved GPU driver] *********************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu01]
+ 
+TASK [Require approved NVIDIA repository] **************************************
+ok: [gpu01] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install the signed open driver and its prebuilt module] ******************
+ok: [gpu01]
+ 
+TASK [Hold the kernel, the driver module and the driver] ***********************
+ok: [gpu01]
+ 
+TASK [Reboot if driver changed] ************************************************
+ok: [gpu01]
+ 
+TASK [Query installed GPUs] ****************************************************
+ok: [gpu01]
+ 
+TASK [Verify expected GPU count] ***********************************************
+ok: [gpu01]
+ 
+PLAY [Install approved GPU driver] *********************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu02]
+ 
+TASK [Require approved NVIDIA repository] **************************************
+ok: [gpu02] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install the signed open driver and its prebuilt module] ******************
+changed: [gpu02]
+ 
+TASK [Hold the kernel, the driver module and the driver] ***********************
+changed: [gpu02]
+ 
+TASK [Reboot if driver changed] ************************************************
+changed: [gpu02]
+ 
+TASK [Query installed GPUs] ****************************************************
+ok: [gpu02]
+ 
+TASK [Verify expected GPU count] ***********************************************
+ok: [gpu02]
+ 
+PLAY [Install approved GPU driver] *********************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu03]
+ 
+TASK [Require approved NVIDIA repository] **************************************
+ok: [gpu03] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install the signed open driver and its prebuilt module] ******************
+changed: [gpu03]
+ 
+TASK [Hold the kernel, the driver module and the driver] ***********************
+changed: [gpu03]
+ 
+TASK [Reboot if driver changed] ************************************************
+changed: [gpu03]
+ 
+TASK [Query installed GPUs] ****************************************************
+ok: [gpu03]
+ 
+TASK [Verify expected GPU count] ***********************************************
+ok: [gpu03]
+ 
+PLAY [Install approved GPU driver] *********************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu04]
+ 
+TASK [Require approved NVIDIA repository] **************************************
+ok: [gpu04] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install the signed open driver and its prebuilt module] ******************
+changed: [gpu04]
+ 
+TASK [Hold the kernel, the driver module and the driver] ***********************
+changed: [gpu04]
+ 
+TASK [Reboot if driver changed] ************************************************
+changed: [gpu04]
+ 
+TASK [Query installed GPUs] ****************************************************
+ok: [gpu04]
+ 
+TASK [Verify expected GPU count] ***********************************************
+ok: [gpu04]
+ 
+PLAY RECAP *********************************************************************
+gpu01                      : ok=7    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu02                      : ok=7    changed=3    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu03                      : ok=7    changed=3    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu04                      : ok=7    changed=3    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+ 
+ops@mgmt01:~/server-infrastructure$ ansible -i inventories/production.ini compute -m ansible.builtin.command -a "nvidia-smi -L"
+gpu01 | CHANGED | rc=0 >>
+GPU 0: NVIDIA L40S (UUID: GPU-75b95685-824e-5620-79da-12ff2afa8452)
+GPU 1: NVIDIA L40S (UUID: GPU-aab4fcfc-b908-342b-fed5-bb8ea6e20d95)
+GPU 2: NVIDIA L40S (UUID: GPU-0bc20997-14da-9a0a-6fe2-c1e1332b71cc)
+GPU 3: NVIDIA L40S (UUID: GPU-40bdb00e-4b94-7815-f4de-6a70af12fb0f)
+gpu02 | CHANGED | rc=0 >>
+GPU 0: NVIDIA L40S (UUID: GPU-31ae4077-7b96-a36a-7d8b-7bc145ac222c)
+GPU 1: NVIDIA L40S (UUID: GPU-66a9e6ee-b250-8175-0287-2450c193ab6f)
+GPU 2: NVIDIA L40S (UUID: GPU-9ba58d65-e90a-5f80-8782-ccdf3d7b34b2)
+GPU 3: NVIDIA L40S (UUID: GPU-d0a133dc-1fc4-3d8b-0c7e-756eb962bdf5)
+gpu03 | CHANGED | rc=0 >>
+GPU 0: NVIDIA L40S (UUID: GPU-ab0ac953-e14d-3e96-90f0-e4fdf09c6238)
+GPU 1: NVIDIA L40S (UUID: GPU-e0066fca-1807-1ca1-15ec-8d8c6c83eb7b)
+GPU 2: NVIDIA L40S (UUID: GPU-15021641-4ec0-faac-9ae8-361be86b74be)
+GPU 3: NVIDIA L40S (UUID: GPU-49fdbcb8-857a-d8b7-1fe3-deaa6452fe01)
+gpu04 | CHANGED | rc=0 >>
+GPU 0: NVIDIA L40S (UUID: GPU-ad87a669-58e1-3cb4-6ba2-c0835931ec06)
+GPU 1: NVIDIA L40S (UUID: GPU-e2834ce0-8f9b-1abf-f09e-6912d5197549)
+GPU 2: NVIDIA L40S (UUID: GPU-4390597b-eb6d-809e-61ab-6f656162d980)
+GPU 3: NVIDIA L40S (UUID: GPU-788bfff2-2227-5ea9-e6a7-17f4dd4a62c3)
+```
+<img src="./part67.png" height="400">
+
+
 ### 68. Containers that can see a GPU
+- Who may start a container
+  - Never allow researchers work as runtime group
+  - Allow scheduler to handle the Apptainer for a job, as the user, no daemon
+  - containerd must be used by admin for tests only
+- Two tests, two answers
+  - Internal registry runs test1 on exactly one GPU then must pass
+  - Public registry runs test2 and this must FAIL
+- Apptainer: a separate container platform other than docker
+  - Can use offline docker images
+  - No root privileges required
+  - Single `.sif` file
+
 ### 69. Lab: a container runtime, and one GPU inside
+- Step 4.4
+  - Run the runtime play on the compute nodes.
+  - Start a test container with one GPU from the internal registry.
+  - Try an image from the Internet and see it refused.
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/container-runtime.yml
+ 
+PLAY [Container runtime with GPU support] **************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu01]
+ 
+TASK [Install containerd] ******************************************************
+changed: [gpu01]
+ 
+TASK [Install NVIDIA Container Toolkit] ****************************************
+changed: [gpu01]
+ 
+TASK [Configure the NVIDIA runtime for containerd] *****************************
+changed: [gpu01]
+ 
+RUNNING HANDLER [Restart containerd] *******************************************
+changed: [gpu01]
+ 
+TASK [Check that no docker group exists] ***************************************
+ok: [gpu01]
+ 
+PLAY [Container runtime with GPU support] **************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu02]
+ 
+TASK [Install containerd] ******************************************************
+changed: [gpu02]
+ 
+TASK [Install NVIDIA Container Toolkit] ****************************************
+changed: [gpu02]
+ 
+TASK [Configure the NVIDIA runtime for containerd] *****************************
+changed: [gpu02]
+ 
+RUNNING HANDLER [Restart containerd] *******************************************
+changed: [gpu02]
+ 
+TASK [Check that no docker group exists] ***************************************
+ok: [gpu02]
+ 
+PLAY [Container runtime with GPU support] **************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu03]
+ 
+TASK [Install containerd] ******************************************************
+changed: [gpu03]
+ 
+TASK [Install NVIDIA Container Toolkit] ****************************************
+changed: [gpu03]
+ 
+TASK [Configure the NVIDIA runtime for containerd] *****************************
+changed: [gpu03]
+ 
+RUNNING HANDLER [Restart containerd] *******************************************
+changed: [gpu03]
+ 
+TASK [Check that no docker group exists] ***************************************
+ok: [gpu03]
+ 
+PLAY [Container runtime with GPU support] **************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu04]
+ 
+TASK [Install containerd] ******************************************************
+changed: [gpu04]
+ 
+TASK [Install NVIDIA Container Toolkit] ****************************************
+changed: [gpu04]
+ 
+TASK [Configure the NVIDIA runtime for containerd] *****************************
+changed: [gpu04]
+ 
+RUNNING HANDLER [Restart containerd] *******************************************
+changed: [gpu04]
+ 
+TASK [Check that no docker group exists] ***************************************
+ok: [gpu04]
+ 
+PLAY RECAP *********************************************************************
+gpu01                      : ok=6    changed=4    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu02                      : ok=6    changed=4    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu03                      : ok=6    changed=4    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu04                      : ok=6    changed=4    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+ 
+ops@mgmt01:~/server-infrastructure$ ansible -i inventories/production.ini gpu01 -b -m ansible.builtin.command -a "ctr run --rm --gpus 0 registry.lab.internal/nvidia/cuda:12.6.2-base-ubuntu24.04 smoke nvidia-smi -L" # test1 with internal registry - passes
+gpu01 | CHANGED | rc=0 >>
+GPU 0: NVIDIA L40S (UUID: GPU-75b95685-824e-5620-79da-12ff2afa8452)
+ops@mgmt01:~/server-infrastructure$ ansible -i inventories/production.ini gpu01 -b -m ansible.builtin.command -a "ctr run --rm docker.io/nvidia/cuda:12.6.2-base-ubuntu24.04 smoke nvidia-smi -L" # test2 with public registry - fails
+gpu01 | FAILED | rc=1 >>
+ctr: failed to resolve reference "docker.io/nvidia/cuda:12.6.2-base-ubuntu24.04": failed to do request: Head "https://registry-1.docker.io/v2/nvidia/cuda/manifests/12.6.2-base-ubuntu24.04": dial tcp: lookup registry-1.docker.io on 10.20.0.53:53: no such host
+```
+
 ### 70. Slurm: the controller, the nodes, the first job
+- Slurm components
+  - Submit host: srun, sbatch
+  - slurmctld on mgmt01
+  - slurmd on each node
+- Three files
+  - slurm.conf: nodes, cores, memory
+  - gres.conf: find the GPUs automatically
+  - cgroup.conf: cores, memory, devices  
+- Partition: a named groiup of nodes, its own rules
+- Test it as a researcher, not admin
+
 ### 71. Lab: install Slurm, then run the first jobs as Mei
+- Step 4.5 & 4.6
+  - Read slurm.conf, gres.conf and cgroup.conf.
+  - Install the controller, then the compute daemons.
+  - Check node state and what the scheduler believes each node has.
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ cat files/slurm/slurm.conf
+ClusterName=quill
+SlurmctldHost=mgmt01(10.20.0.41)
+AuthType=auth/munge
+ProctrackType=proctrack/cgroup
+TaskPlugin=task/cgroup,task/affinity
+SelectType=select/cons_tres
+SelectTypeParameters=CR_Core_Memory
+GresTypes=gpu
+AccountingStorageType=accounting_storage/slurmdbd
+AccountingStorageEnforce=associations,limits,qos
+PriorityType=priority/multifactor
+PriorityWeightAge=1000
+PriorityWeightFairshare=10000
+PriorityWeightJobSize=1000
+PriorityWeightPartition=10000
+PriorityWeightQOS=0
+JobAcctGatherType=jobacct_gather/cgroup
+SrunPortRange=60001-63000
+Prolog=/etc/slurm/prolog.d/*
+Epilog=/etc/slurm/epilog.d/*
+ReturnToService=0
+ 
+NodeName=gpu[01-04] CPUs=64 Boards=1 SocketsPerBoard=2 CoresPerSocket=32 ThreadsPerCore=1 RealMemory=515000 Gres=gpu:l40s:4
+PartitionName=gpu Nodes=gpu[01-04] Default=YES MaxNodes=1 MaxTime=2-00:00:00 PriorityJobFactor=1 State=UP
+ops@mgmt01:~/server-infrastructure$ cat files/slurm/gres.conf files/slurm/cgroup.conf
+AutoDetect=nvml
+ConstrainCores=yes
+ConstrainRAMSpace=yes
+ConstrainDevices=yes
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/slurm-controller.yml
+ 
+PLAY [Slurm controller and accounting] *****************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [localhost]
+ 
+TASK [Install slurmctld and munge] *********************************************
+changed: [localhost]
+ 
+TASK [Generate the MUNGE key once] *********************************************
+changed: [localhost]
+ 
+TASK [Deploy slurm.conf, gres.conf and cgroup.conf] ****************************
+changed: [localhost]
+ 
+TASK [Start slurmctld] *********************************************************
+changed: [localhost]
+ 
+PLAY RECAP *********************************************************************
+localhost                  : ok=5    changed=4    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+ 
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/slurm-nodes.yml
+ 
+PLAY [Slurm compute daemon] ****************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu01]
+ 
+TASK [Install slurmd, munge and apptainer] *************************************
+changed: [gpu01]
+ 
+TASK [Copy the MUNGE key] ******************************************************
+changed: [gpu01]
+ 
+TASK [Deploy slurm.conf, gres.conf and cgroup.conf] ****************************
+changed: [gpu01]
+ 
+TASK [Start munge and slurmd] **************************************************
+changed: [gpu01]
+ 
+TASK [Open slurmd's port to the controller and the researcher network] *********
+changed: [gpu01]
+ 
+PLAY [Slurm compute daemon] ****************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu02]
+ 
+TASK [Install slurmd, munge and apptainer] *************************************
+changed: [gpu02]
+ 
+TASK [Copy the MUNGE key] ******************************************************
+changed: [gpu02]
+ 
+TASK [Deploy slurm.conf, gres.conf and cgroup.conf] ****************************
+changed: [gpu02]
+ 
+TASK [Start munge and slurmd] **************************************************
+changed: [gpu02]
+ 
+TASK [Open slurmd's port to the controller and the researcher network] *********
+changed: [gpu02]
+ 
+PLAY [Slurm compute daemon] ****************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu03]
+ 
+TASK [Install slurmd, munge and apptainer] *************************************
+changed: [gpu03]
+ 
+TASK [Copy the MUNGE key] ******************************************************
+changed: [gpu03]
+ 
+TASK [Deploy slurm.conf, gres.conf and cgroup.conf] ****************************
+changed: [gpu03]
+ 
+TASK [Start munge and slurmd] **************************************************
+changed: [gpu03]
+ 
+TASK [Open slurmd's port to the controller and the researcher network] *********
+changed: [gpu03]
+ 
+PLAY [Slurm compute daemon] ****************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu04]
+ 
+TASK [Install slurmd, munge and apptainer] *************************************
+changed: [gpu04]
+ 
+TASK [Copy the MUNGE key] ******************************************************
+changed: [gpu04]
+ 
+TASK [Deploy slurm.conf, gres.conf and cgroup.conf] ****************************
+changed: [gpu04]
+ 
+TASK [Start munge and slurmd] **************************************************
+changed: [gpu04]
+ 
+TASK [Open slurmd's port to the controller and the researcher network] *********
+changed: [gpu04]
+ 
+PLAY RECAP *********************************************************************
+gpu01                      : ok=6    changed=5    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu02                      : ok=6    changed=5    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu03                      : ok=6    changed=5    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu04                      : ok=6    changed=5    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+ 
+ops@mgmt01:~/server-infrastructure$ sinfo
+PARTITION AVAIL  TIMELIMIT  NODES  STATE NODELIST
+gpu*         up 2-00:00:00      4   idle gpu[01-04]
+ops@mgmt01:~/server-infrastructure$ scontrol show node gpu01 | grep -E "State|Gres|CfgTRES"
+   Gres=gpu:l40s:4
+   State=IDLE ThreadsPerCore=1 TmpDisk=0 Weight=1 Owner=N/A MCS_label=N/A
+   CfgTRES=cpu=64,mem=515000M,billing=64,gres/gpu=4
+```
+- From the researcher workstation, look at the partition.
+- Ask for one GPU and list what the job sees.
+- Ask for five GPUs on one node.
+```bash
+# From research workstation
+mei@ws-research01:~$ sinfo
+PARTITION AVAIL  TIMELIMIT  NODES  STATE NODELIST
+gpu*         up 2-00:00:00      4   idle gpu[01-04]
+mei@ws-research01:~$ srun --gres=gpu:1 -c 2 --mem=4G --time=00:05:00 nvidia-smi -L
+GPU 0: NVIDIA L40S (UUID: GPU-75b95685-824e-5620-79da-12ff2afa8452)
+mei@ws-research01:~$ srun --gres=gpu:1 -c 2 hostname
+gpu01
+mei@ws-research01:~$ srun --gres=gpu:5 nvidia-smi -L # must fail as no node has more than 4 gpus
+srun: error: Unable to allocate resources: Requested node configuration is not available
+mei@ws-research01:~$ ssh mei@10.20.0.11 # cannot land on gpu node. Must go through job scheduler
+ssh: connect to host 10.20.0.11 port 22: Connection timed out
+```
+
 ### 72. Data disks: a pool for shared data, scratch for speed
+- Three layouts
+  - RAID1 mirror: OS
+  - RAID0 stripe: /scratch
+  - RAIDZ2: parity worked out
+- zfs: block + checksum  
+  - /scratch doesn't need zfs
+
 ### 73. Lab: scratch on the GPU nodes, a ZFS pool on storage01
+- Step 4.7 & 4.8
+  - Read the play: note that members are picked by serial number and that it refuses a disk that already holds data.
+  - Dry run, then real run on the canary gpu01.
+  - On gpu01 read the result five ways: identity, tree, kernel view, array detail, mount.
+  - Roll out to every server and look at the pool on storage01.
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ cat playbooks/data-disks.yml
+---
+- name: Data disks (scratch arrays on GPU nodes, ZFS pool on storage01)
+  hosts: all
+  become: true
+  serial: 1
+ 
+  vars:
+    # Members are chosen by serial number, never by a name like /dev/nvme0n1:
+    # kernel names can change between boots, /dev/disk/by-id/ names cannot.
+    members: "{{ ansible_facts.devices | dict2items | selectattr('value.model', 'equalto', 'RS Enterprise NVMe RI U.2 3.84TB') | map(attribute='value.links.ids') | map('first') | list }}"
+ 
+  tasks:
+    - name: Install mdadm, xfsprogs and smartmontools
+      ansible.builtin.apt:
+        name: [mdadm, xfsprogs, smartmontools]
+        state: present
+      when: "'compute' in group_names"
+ 
+    - name: Install zfsutils-linux and smartmontools
+      ansible.builtin.apt:
+        name: [zfsutils-linux, smartmontools]
+        state: present
+      when: "'storage' in group_names"
+ 
+    - name: Refuse to touch a disk that already holds a signature
+      ansible.builtin.command: wipefs --noheadings --no-act /dev/disk/by-id/{{ item }}
+      loop: "{{ members }}"
+      register: sig
+      changed_when: false
+      failed_when: sig.stdout | length > 0 and not data_array_exists
+ 
+    # ---- storage01: one ZFS pool, double parity ----
+    - name: "Create the pool tank: RAIDZ2 over the 12 data drives (survives two failures)"
+      ansible.builtin.command: >
+        zpool create -o ashift=12
+        -O compression=lz4 -O atime=off -O xattr=sa -O acltype=posix -O mountpoint=none
+        tank raidz2 {{ members | map('regex_replace', '^', '/dev/disk/by-id/') | join(' ') }}
+      args:
+        creates: /proc/spl/kstat/zfs/tank
+      when: "'storage' in group_names"
+ 
+    - name: Create datasets research, models and datasets
+      community.general.zfs:
+        name: "tank/{{ item.name }}"
+        state: present
+        extra_zfs_properties:
+          mountpoint: "/{{ item.name }}"
+          recordsize: "{{ item.recordsize }}"
+      loop:
+        - { name: research, recordsize: 128K }   # many small and medium files
+        - { name: models, recordsize: 1M }       # few very large files, read whole
+        - { name: datasets, recordsize: 1M }
+      when: "'storage' in group_names"
+ 
+    - name: Send pool events by mail (zed) and keep the monthly scrub
+      ansible.builtin.lineinfile:
+        path: /etc/zfs/zed.d/zed.rc
+        regexp: "^#?ZED_EMAIL_ADDR="
+        line: 'ZED_EMAIL_ADDR="storage-alerts@lab.internal"'
+      when: "'storage' in group_names"
+ 
+    # ---- GPU nodes: striped scratch, no protection ----
+    - name: Create RAID0 scratch over the 8 local drives (speed, no protection)
+      ansible.builtin.command: >
+        mdadm --create /dev/md1 --level=0 --raid-devices=8 --name=scratch
+        {{ members | map('regex_replace', '^', '/dev/disk/by-id/') | join(' ') }}
+      args:
+        creates: /dev/md1
+      when: "'compute' in group_names"
+ 
+    - name: Make an XFS filesystem
+      community.general.filesystem:
+        fstype: xfs
+        dev: /dev/md1
+      when: "'compute' in group_names"
+ 
+    - name: Mount by filesystem UUID and record it in fstab
+      ansible.posix.mount:
+        path: /scratch
+        src: "UUID={{ scratch_uuid }}"
+        fstype: xfs
+        opts: noatime,nodev,nosuid,nofail,x-systemd.device-timeout=30
+        state: mounted
+      when: "'compute' in group_names"
+ 
+    - name: Save the array definition and rebuild the initramfs
+      ansible.builtin.shell: mdadm --detail --scan > /etc/mdadm/mdadm.conf && update-initramfs -u
+      when: "'compute' in group_names"
+ 
+    - name: Per-job scratch directory (Slurm prolog creates it, epilog deletes it)
+      ansible.builtin.copy:
+        src: "files/slurm/{{ item }}"
+        dest: "/etc/slurm/{{ item }}"
+        mode: "0755"
+      loop:
+        - prolog.d/10-scratch.sh
+        - epilog.d/90-scratch.sh
+      when: "'compute' in group_names"
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/data-disks.yml --limit gpu01 --check
+ 
+PLAY [Data disks (scratch arrays on GPU nodes, ZFS pool on storage01)] *********
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu01]
+ 
+TASK [Install mdadm, xfsprogs and smartmontools] *******************************
+changed: [gpu01]
+ 
+TASK [Install zfsutils-linux and smartmontools] ********************************
+skipping: [gpu01]
+ 
+TASK [Refuse to touch a disk that already holds a signature] *******************
+ok: [gpu01]
+ 
+TASK [Create the pool tank: RAIDZ2 over the 12 data drives (survives two failures)] ***
+skipping: [gpu01]
+ 
+TASK [Create datasets research, models and datasets] ***************************
+skipping: [gpu01]
+ 
+TASK [Send pool events by mail (zed) and keep the monthly scrub] ***************
+skipping: [gpu01]
+ 
+TASK [Create RAID0 scratch over the 8 local drives (speed, no protection)] *****
+changed: [gpu01]
+ 
+TASK [Make an XFS filesystem] **************************************************
+changed: [gpu01]
+ 
+TASK [Mount by filesystem UUID and record it in fstab] *************************
+changed: [gpu01]
+ 
+TASK [Save the array definition and rebuild the initramfs] *********************
+changed: [gpu01]
+ 
+TASK [Per-job scratch directory (Slurm prolog creates it, epilog deletes it)] ***
+changed: [gpu01]
+ 
+PLAY RECAP *********************************************************************
+gpu01                      : ok=8    changed=6    unreachable=0    failed=0    skipped=4    rescued=0    ignored=0
+ 
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/data-disks.yml --limit gpu01
+ 
+PLAY [Data disks (scratch arrays on GPU nodes, ZFS pool on storage01)] *********
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu01]
+ 
+TASK [Install mdadm, xfsprogs and smartmontools] *******************************
+changed: [gpu01]
+ 
+TASK [Install zfsutils-linux and smartmontools] ********************************
+skipping: [gpu01]
+ 
+TASK [Refuse to touch a disk that already holds a signature] *******************
+ok: [gpu01]
+ 
+TASK [Create the pool tank: RAIDZ2 over the 12 data drives (survives two failures)] ***
+skipping: [gpu01]
+ 
+TASK [Create datasets research, models and datasets] ***************************
+skipping: [gpu01]
+ 
+TASK [Send pool events by mail (zed) and keep the monthly scrub] ***************
+skipping: [gpu01]
+ 
+TASK [Create RAID0 scratch over the 8 local drives (speed, no protection)] *****
+changed: [gpu01]
+ 
+TASK [Make an XFS filesystem] **************************************************
+changed: [gpu01]
+ 
+TASK [Mount by filesystem UUID and record it in fstab] *************************
+changed: [gpu01]
+ 
+TASK [Save the array definition and rebuild the initramfs] *********************
+changed: [gpu01]
+ 
+TASK [Per-job scratch directory (Slurm prolog creates it, epilog deletes it)] ***
+changed: [gpu01]
+ 
+PLAY RECAP *********************************************************************
+gpu01                      : ok=8    changed=6    unreachable=0    failed=0    skipped=4    rescued=0    ignored=0
+ 
+ops@mgmt01:~/server-infrastructure$ ssh ubuntu@10.20.0.11
+Welcome to Ubuntu 24.04.3 LTS (GNU/Linux 6.8.0-87-generic x86_64)
+ 
+ * Documentation:  https://help.ubuntu.com
+ 
+  System information as of Tue, 10 Nov 2026 07:46:33 UTC
+ 
+  System load:  0.08               Processes:             612
+  Usage of /:   0.9% of 879.05GB   Users logged in:       0
+  Memory usage: 1%                 IPv4 address for eno1.20: 10.20.0.11
+ 
+Last login: never
+ubuntu@gpu01:~$ lsblk -o NAME,MODEL,SERIAL,SIZE,TYPE
+NAME    MODEL                             SERIAL           SIZE TYPE
+sda     RS Boot SSD M.2 960GB             J7K2QX3S124B7  894.3G disk
+sdb     RS Boot SSD M.2 960GB             J7K2QX3S224B7  894.3G disk
+nvme0n1 RS Enterprise NVMe RI U.2 3.84TB PHAXJ7K001A3P8   3.5T disk
+nvme1n1 RS Enterprise NVMe RI U.2 3.84TB PHAXJ7K002A3P8   3.5T disk
+nvme2n1 RS Enterprise NVMe RI U.2 3.84TB PHAXJ7K003A3P8   3.5T disk
+nvme3n1 RS Enterprise NVMe RI U.2 3.84TB PHAXJ7K004A3P8   3.5T disk
+nvme4n1 RS Enterprise NVMe RI U.2 3.84TB PHAXJ7K005A3P8   3.5T disk
+nvme5n1 RS Enterprise NVMe RI U.2 3.84TB PHAXJ7K006A3P8   3.5T disk
+nvme6n1 RS Enterprise NVMe RI U.2 3.84TB PHAXJ7K007A3P8   3.5T disk
+nvme7n1 RS Enterprise NVMe RI U.2 3.84TB PHAXJ7K008A3P8   3.5T disk
+ubuntu@gpu01:~$ lsblk
+NAME        SIZE TYPE  FSTYPE            MOUNTPOINTS
+sda       894.3G disk
+├─sda1      512M part  vfat              /boot/efi
+└─sda2    893.8G part  linux_raid_member
+  └─md0   893.6G raid1 ext4              /
+sdb       894.3G disk
+├─sdb1      512M part  vfat
+└─sdb2    893.8G part  linux_raid_member
+  └─md0   893.6G raid1 ext4              /
+nvme0n1     3.5T disk  linux_raid_member
+└─md1      27.9T raid0 xfs               /scratch
+nvme1n1     3.5T disk  linux_raid_member
+└─md1      27.9T raid0 xfs               /scratch
+nvme2n1     3.5T disk  linux_raid_member
+└─md1      27.9T raid0 xfs               /scratch
+nvme3n1     3.5T disk  linux_raid_member
+└─md1      27.9T raid0 xfs               /scratch
+nvme4n1     3.5T disk  linux_raid_member
+└─md1      27.9T raid0 xfs               /scratch
+nvme5n1     3.5T disk  linux_raid_member
+└─md1      27.9T raid0 xfs               /scratch
+nvme6n1     3.5T disk  linux_raid_member
+└─md1      27.9T raid0 xfs               /scratch
+nvme7n1     3.5T disk  linux_raid_member
+└─md1      27.9T raid0 xfs               /scratch
+ubuntu@gpu01:~$ cat /proc/mdstat
+Personalities : [raid1] [raid0]
+md1 : active raid0 nvme7n1[7] nvme6n1[6] nvme5n1[5] nvme4n1[4] nvme3n1[3] nvme2n1[2] nvme1n1[1] nvme0n1[0]
+      30004854784 blocks super 1.2 512k chunks
+ 
+md0 : active raid1 sdb2[1] sda2[0]
+      937029632 blocks super 1.2 [2/2] [UU]
+      bitmap: 0/7 pages [0KB], 65536KB chunk
+ 
+unused devices: <none>
+ubuntu@gpu01:~$ sudo mdadm --detail /dev/md0
+/dev/md0:
+           Version : 1.2
+     Creation Time : Mon Nov  9 07:52:18 2026
+        Raid Level : raid1
+        Array Size : 937029632 (893.62 GiB 959.52 GB)
+     Used Dev Size : 937029632 (893.62 GiB 959.52 GB)
+      Raid Devices : 2
+     Total Devices : 2
+       Persistence : Superblock is persistent
+ 
+     Intent Bitmap : Internal
+ 
+       Update Time : Tue Nov 10 07:47:01 2026
+             State : clean 
+    Active Devices : 2
+   Working Devices : 2
+    Failed Devices : 0
+     Spare Devices : 0
+ 
+Consistency Policy : bitmap
+ 
+              Name : gpu01:0  (local to host gpu01)
+              UUID : 680ea68a:9f026461:1105b24c:c82f493b
+            Events : 412
+ 
+    Number   Major   Minor   RaidDevice State
+       0       8        2        0      active sync   /dev/sda2
+       1       8       18        1      active sync   /dev/sdb2
+ubuntu@gpu01:~$ sudo mdadm --detail /dev/md1
+/dev/md1:
+           Version : 1.2
+     Creation Time : Tue Nov 10 07:45:30 2026
+        Raid Level : raid0
+        Array Size : 30004854784 (27.94 TiB 30.72 TB)
+      Raid Devices : 8
+     Total Devices : 8
+       Persistence : Superblock is persistent
+ 
+       Update Time : Tue Nov 10 07:47:08 2026
+             State : clean 
+    Active Devices : 8
+   Working Devices : 8
+    Failed Devices : 0
+     Spare Devices : 0
+ 
+            Layout : original
+        Chunk Size : 512K
+ 
+Consistency Policy : none
+ 
+              Name : gpu01:scratch  (local to host gpu01)
+              UUID : 33130013:68488656:8c0a09bd:4c47bff8
+            Events : 0
+ 
+    Number   Major   Minor   RaidDevice State
+       0     259        0        0      active sync   /dev/nvme0n1
+       1     259        1        1      active sync   /dev/nvme1n1
+       2     259        2        2      active sync   /dev/nvme2n1
+       3     259        3        3      active sync   /dev/nvme3n1
+       4     259        4        4      active sync   /dev/nvme4n1
+       5     259        5        5      active sync   /dev/nvme5n1
+       6     259        6        6      active sync   /dev/nvme6n1
+       7     259        7        7      active sync   /dev/nvme7n1
+ubuntu@gpu01:~$ df -hT /scratch
+Filesystem     Type      Size  Used Avail Use% Mounted on
+/dev/md1       xfs        28T  198G   28T   1% /scratch
+ubuntu@gpu01:~$ cat /etc/fstab
+# /etc/fstab: static file system information.
+#
+# <file system> <mount point>   <type>  <options>       <dump>  <pass>
+/dev/disk/by-id/md-uuid-680ea68a:9f026461:1105b24c:c82f493b / ext4 defaults 0 1
+/dev/disk/by-uuid/EA95-87E9 /boot/efi vfat defaults 0 1
+UUID=0cdf77f1-a41b-409c-99a8-f34bfd46302e /scratch xfs noatime,nodev,nosuid,nofail,x-systemd.device-timeout=30 0 2
+ubuntu@gpu01:~$ exit
+logout
+Connection to 10.20.0.11 closed.
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/data-disks.yml
+ 
+PLAY [Data disks (scratch arrays on GPU nodes, ZFS pool on storage01)] *********
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu01]
+ 
+TASK [Install mdadm, xfsprogs and smartmontools] *******************************
+ok: [gpu01]
+ 
+TASK [Install zfsutils-linux and smartmontools] ********************************
+skipping: [gpu01]
+ 
+TASK [Refuse to touch a disk that already holds a signature] *******************
+ok: [gpu01]
+ 
+TASK [Create the pool tank: RAIDZ2 over the 12 data drives (survives two failures)] ***
+skipping: [gpu01]
+ 
+TASK [Create datasets research, models and datasets] ***************************
+skipping: [gpu01]
+ 
+TASK [Send pool events by mail (zed) and keep the monthly scrub] ***************
+skipping: [gpu01]
+ 
+TASK [Create RAID0 scratch over the 8 local drives (speed, no protection)] *****
+ok: [gpu01]
+ 
+TASK [Make an XFS filesystem] **************************************************
+ok: [gpu01]
+ 
+TASK [Mount by filesystem UUID and record it in fstab] *************************
+ok: [gpu01]
+ 
+TASK [Save the array definition and rebuild the initramfs] *********************
+ok: [gpu01]
+ 
+TASK [Per-job scratch directory (Slurm prolog creates it, epilog deletes it)] ***
+ok: [gpu01]
+ 
+PLAY [Data disks (scratch arrays on GPU nodes, ZFS pool on storage01)] *********
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu02]
+ 
+TASK [Install mdadm, xfsprogs and smartmontools] *******************************
+changed: [gpu02]
+ 
+TASK [Install zfsutils-linux and smartmontools] ********************************
+skipping: [gpu02]
+ 
+TASK [Refuse to touch a disk that already holds a signature] *******************
+ok: [gpu02]
+ 
+TASK [Create the pool tank: RAIDZ2 over the 12 data drives (survives two failures)] ***
+skipping: [gpu02]
+ 
+TASK [Create datasets research, models and datasets] ***************************
+skipping: [gpu02]
+ 
+TASK [Send pool events by mail (zed) and keep the monthly scrub] ***************
+skipping: [gpu02]
+ 
+TASK [Create RAID0 scratch over the 8 local drives (speed, no protection)] *****
+changed: [gpu02]
+ 
+TASK [Make an XFS filesystem] **************************************************
+changed: [gpu02]
+ 
+TASK [Mount by filesystem UUID and record it in fstab] *************************
+changed: [gpu02]
+ 
+TASK [Save the array definition and rebuild the initramfs] *********************
+changed: [gpu02]
+ 
+TASK [Per-job scratch directory (Slurm prolog creates it, epilog deletes it)] ***
+changed: [gpu02]
+ 
+PLAY [Data disks (scratch arrays on GPU nodes, ZFS pool on storage01)] *********
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu03]
+ 
+TASK [Install mdadm, xfsprogs and smartmontools] *******************************
+changed: [gpu03]
+ 
+TASK [Install zfsutils-linux and smartmontools] ********************************
+skipping: [gpu03]
+ 
+TASK [Refuse to touch a disk that already holds a signature] *******************
+ok: [gpu03]
+ 
+TASK [Create the pool tank: RAIDZ2 over the 12 data drives (survives two failures)] ***
+skipping: [gpu03]
+ 
+TASK [Create datasets research, models and datasets] ***************************
+skipping: [gpu03]
+ 
+TASK [Send pool events by mail (zed) and keep the monthly scrub] ***************
+skipping: [gpu03]
+ 
+TASK [Create RAID0 scratch over the 8 local drives (speed, no protection)] *****
+changed: [gpu03]
+ 
+TASK [Make an XFS filesystem] **************************************************
+changed: [gpu03]
+ 
+TASK [Mount by filesystem UUID and record it in fstab] *************************
+changed: [gpu03]
+ 
+TASK [Save the array definition and rebuild the initramfs] *********************
+changed: [gpu03]
+ 
+TASK [Per-job scratch directory (Slurm prolog creates it, epilog deletes it)] ***
+changed: [gpu03]
+ 
+PLAY [Data disks (scratch arrays on GPU nodes, ZFS pool on storage01)] *********
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu04]
+ 
+TASK [Install mdadm, xfsprogs and smartmontools] *******************************
+changed: [gpu04]
+ 
+TASK [Install zfsutils-linux and smartmontools] ********************************
+skipping: [gpu04]
+ 
+TASK [Refuse to touch a disk that already holds a signature] *******************
+ok: [gpu04]
+ 
+TASK [Create the pool tank: RAIDZ2 over the 12 data drives (survives two failures)] ***
+skipping: [gpu04]
+ 
+TASK [Create datasets research, models and datasets] ***************************
+skipping: [gpu04]
+ 
+TASK [Send pool events by mail (zed) and keep the monthly scrub] ***************
+skipping: [gpu04]
+ 
+TASK [Create RAID0 scratch over the 8 local drives (speed, no protection)] *****
+changed: [gpu04]
+ 
+TASK [Make an XFS filesystem] **************************************************
+changed: [gpu04]
+ 
+TASK [Mount by filesystem UUID and record it in fstab] *************************
+changed: [gpu04]
+ 
+TASK [Save the array definition and rebuild the initramfs] *********************
+changed: [gpu04]
+ 
+TASK [Per-job scratch directory (Slurm prolog creates it, epilog deletes it)] ***
+changed: [gpu04]
+ 
+PLAY [Data disks (scratch arrays on GPU nodes, ZFS pool on storage01)] *********
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [storage01]
+ 
+TASK [Install mdadm, xfsprogs and smartmontools] *******************************
+skipping: [storage01]
+ 
+TASK [Install zfsutils-linux and smartmontools] ********************************
+changed: [storage01]
+ 
+TASK [Refuse to touch a disk that already holds a signature] *******************
+ok: [storage01]
+ 
+TASK [Create the pool tank: RAIDZ2 over the 12 data drives (survives two failures)] ***
+changed: [storage01]
+ 
+TASK [Create datasets research, models and datasets] ***************************
+changed: [storage01]
+ 
+TASK [Send pool events by mail (zed) and keep the monthly scrub] ***************
+changed: [storage01]
+ 
+TASK [Create RAID0 scratch over the 8 local drives (speed, no protection)] *****
+skipping: [storage01]
+ 
+TASK [Make an XFS filesystem] **************************************************
+skipping: [storage01]
+ 
+TASK [Mount by filesystem UUID and record it in fstab] *************************
+skipping: [storage01]
+ 
+TASK [Save the array definition and rebuild the initramfs] *********************
+skipping: [storage01]
+ 
+TASK [Per-job scratch directory (Slurm prolog creates it, epilog deletes it)] ***
+skipping: [storage01]
+ 
+PLAY RECAP *********************************************************************
+gpu01                      : ok=8    changed=0    unreachable=0    failed=0    skipped=4    rescued=0    ignored=0
+gpu02                      : ok=8    changed=6    unreachable=0    failed=0    skipped=4    rescued=0    ignored=0
+gpu03                      : ok=8    changed=6    unreachable=0    failed=0    skipped=4    rescued=0    ignored=0
+gpu04                      : ok=8    changed=6    unreachable=0    failed=0    skipped=4    rescued=0    ignored=0
+storage01                  : ok=6    changed=4    unreachable=0    failed=0    skipped=6    rescued=0    ignored=0
+```
+- Log in to storage01 and read the three layers: drives, pool, datasets.
+- Read the properties that matter and where each value comes from.
+- Create a sandbox dataset with a quota, and see the quota as the size df reports.
+- Write a file, snapshot, delete the file, read it back from the snapshot, roll back.
+- Start a scrub and read its progress. Leave the sandbox clean.
+```bash
+ops@mgmt01:~/server-infrastructure$ ssh ubuntu@10.20.0.31
+Welcome to Ubuntu 24.04.3 LTS (GNU/Linux 6.8.0-87-generic x86_64)
+ 
+ * Documentation:  https://help.ubuntu.com
+ 
+  System information as of Tue, 10 Nov 2026 08:02:30 UTC
+ 
+  System load:  0.08               Processes:             612
+  Usage of /:   0.9% of 879.05GB   Users logged in:       0
+  Memory usage: 1%                 IPv4 address for eno1.20: 10.20.0.31
+ 
+Last login: never
+ubuntu@storage01:~$ lsblk
+NAME        SIZE TYPE  FSTYPE            MOUNTPOINTS
+sda       894.3G disk
+├─sda1      512M part  vfat              /boot/efi
+└─sda2    893.8G part  linux_raid_member
+  └─md0   893.6G raid1 ext4              /
+sdb       894.3G disk
+├─sdb1      512M part  vfat
+└─sdb2    893.8G part  linux_raid_member
+  └─md0   893.6G raid1 ext4              /
+nvme0n1     3.5T disk
+├─nvme0n1p1 3.5T part  zfs_member
+└─nvme0n1p9   8M part
+nvme1n1     3.5T disk
+├─nvme1n1p1 3.5T part  zfs_member
+└─nvme1n1p9   8M part
+nvme2n1     3.5T disk
+├─nvme2n1p1 3.5T part  zfs_member
+└─nvme2n1p9   8M part
+nvme3n1     3.5T disk
+├─nvme3n1p1 3.5T part  zfs_member
+└─nvme3n1p9   8M part
+nvme4n1     3.5T disk
+├─nvme4n1p1 3.5T part  zfs_member
+└─nvme4n1p9   8M part
+nvme5n1     3.5T disk
+├─nvme5n1p1 3.5T part  zfs_member
+└─nvme5n1p9   8M part
+nvme6n1     3.5T disk
+├─nvme6n1p1 3.5T part  zfs_member
+└─nvme6n1p9   8M part
+nvme7n1     3.5T disk
+├─nvme7n1p1 3.5T part  zfs_member
+└─nvme7n1p9   8M part
+nvme8n1     3.5T disk
+├─nvme8n1p1 3.5T part  zfs_member
+└─nvme8n1p9   8M part
+nvme9n1     3.5T disk
+├─nvme9n1p1 3.5T part  zfs_member
+└─nvme9n1p9   8M part
+nvme10n1    3.5T disk
+├─nvme10n1p1 3.5T part  zfs_member
+└─nvme10n1p9   8M part
+nvme11n1    3.5T disk
+├─nvme11n1p1 3.5T part  zfs_member
+└─nvme11n1p9   8M part
+ubuntu@storage01:~$ zpool status tank
+  pool: tank
+ state: ONLINE
+  scan: none requested
+config:
+ 
+	NAME                                                        STATE     READ WRITE CKSUM
+	tank                                                        ONLINE       0     0     0
+	  raidz2-0                                                  ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K001A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K002A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K003A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K004A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K005A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K006A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K007A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K008A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K009A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K010A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K011A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K012A3P8    ONLINE       0     0     0
+ 
+errors: No known data errors
+ubuntu@storage01:~$ zpool list
+NAME   SIZE  ALLOC   FREE  CKPOINT  EXPANDSZ   FRAG    CAP  DEDUP    HEALTH  ALTROOT
+tank  41.9T  1.83T  40.1T        -         -     0%    4%  1.00x    ONLINE  -
+ubuntu@storage01:~$ zfs list
+NAME                      USED  AVAIL  REFER  MOUNTPOINT
+tank                     1.52T  32.3T   219K  none
+tank/datasets            88.0G  32.3T  88.0G  /datasets
+tank/models               412G  32.3T   412G  /models
+tank/research            1.04T  32.3T   256K  /research
+tank/research/qm-search   420G  1.59T   420G  /research/qm-search
+tank/research/qm-test     640G  1.38T   640G  /research/qm-test
+ubuntu@storage01:~$ zfs get compression,compressratio,recordsize,atime,quota tank/research/qm-search
+NAME                     PROPERTY       VALUE  SOURCE
+tank/research/qm-search  compression    lz4    inherited from tank
+tank/research/qm-search  compressratio  1.34x  -
+tank/research/qm-search  recordsize     128K   default
+tank/research/qm-search  atime          off    inherited from tank
+tank/research/qm-search  quota          2.00T  local
+ubuntu@storage01:~$ zfs get recordsize tank/models
+NAME         PROPERTY    VALUE  SOURCE
+tank/models  recordsize  1M     local
+ubuntu@storage01:~$ zfs create -o quota=50G tank/research/sandbox
+cannot create 'tank/research/sandbox': permission denied
+# ✓ PASS (negative test): refused as required. creating a dataset changes the pool, and that needs root.
+ubuntu@storage01:~$ sudo zfs create -o quota=50G tank/research/sandbox
+ubuntu@storage01:~$ df -hT /research/sandbox
+Filesystem             Type   Size  Used Avail Use% Mounted on
+tank/research/sandbox  zfs     50G   96K   50G   1% /research/sandbox
+ubuntu@storage01:~$ echo "qm-search: shard 03 re-embedded" | sudo tee /research/sandbox/notes.txt
+qm-search: shard 03 re-embedded
+ubuntu@storage01:~$ sudo zfs snapshot tank/research/sandbox@before-cleanup
+ubuntu@storage01:~$ sudo rm /research/sandbox/notes.txt
+ubuntu@storage01:~$ ls /research/sandbox
+.zfs
+ubuntu@storage01:~$ zfs list -t snapshot
+NAME                                   USED  AVAIL  REFER  MOUNTPOINT
+tank/research/sandbox@before-cleanup  56.0K      -  96.0K  -
+ubuntu@storage01:~$ cat /research/sandbox/.zfs/snapshot/before-cleanup/notes.txt
+qm-search: shard 03 re-embedded
+ubuntu@storage01:~$ sudo zfs rollback tank/research/sandbox@before-cleanup
+ubuntu@storage01:~$ cat /research/sandbox/notes.txt
+qm-search: shard 03 re-embedded
+ubuntu@storage01:~$ sudo zpool scrub tank
+ubuntu@storage01:~$ zpool status tank
+  pool: tank
+ state: ONLINE
+  scan: scrub in progress since Tue Nov 10 08:04:36 2026
+	17.5G / 1.83T scanned at 4.12G/s, 14.6G / 1.83T issued at 2.96G/s
+	0B repaired, 0.78% done, 00:14:53 to go
+config:
+ 
+	NAME                                                        STATE     READ WRITE CKSUM
+	tank                                                        ONLINE       0     0     0
+	  raidz2-0                                                  ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K001A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K002A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K003A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K004A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K005A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K006A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K007A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K008A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K009A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K010A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K011A3P8    ONLINE       0     0     0
+	    nvme-RS_Enterprise_NVMe_RI_U.2_3.84TB_PHAXJ7K012A3P8    ONLINE       0     0     0
+ 
+errors: No known data errors
+ubuntu@storage01:~$ sudo zfs destroy tank/research/sandbox@before-cleanup
+ubuntu@storage01:~$ sudo zfs destroy tank/research/sandbox
+ubuntu@storage01:~$ exit
+logout
+Connection to 10.20.0.31 closed.
+ops@mgmt01:~/server-infrastructure$ 
+```
+
 ### 74. Shared storage for datasets and models
+- storage01 via nfs
+  - /research: read+write
+  - /models: read-only
+  - /datasets: not mounted in computing nodes
+    - Approval from data custodian is required
+- Kerberos privacy
+  - The real user -> ticket -> encrypted -> storage01 
+- What krb5p needs
+  - Kerberos realm
+  - service principals
+  - Same user IDs
+
 ### 75. Lab: export from storage01, mount with Kerberos privacy
+- Step 4.9
+  - Read the exports and the play.
+  - Run it on all servers.
+  - Check the mount options on the compute nodes.
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ cat files/nfs/exports
+/research  10.50.0.0/24(rw,sync,sec=krb5p,root_squash,crossmnt,no_subtree_check)
+/models    10.50.0.0/24(ro,sync,sec=krb5p,root_squash,crossmnt,no_subtree_check)
+/datasets  10.50.0.0/24(ro,sync,sec=krb5p,root_squash,crossmnt,no_subtree_check)
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/storage.yml
+ 
+PLAY [Shared storage with Kerberos privacy] ************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu01]
+ok: [gpu02]
+ok: [gpu03]
+ok: [gpu04]
+ok: [storage01]
+ 
+TASK [Install the NFS server] **************************************************
+skipping: [gpu01]
+skipping: [gpu02]
+skipping: [gpu03]
+skipping: [gpu04]
+changed: [storage01]
+ 
+TASK [Export /research, /models and /datasets] *********************************
+skipping: [gpu01]
+skipping: [gpu02]
+skipping: [gpu03]
+skipping: [gpu04]
+changed: [storage01]
+ 
+TASK [Reload the export table] *************************************************
+skipping: [gpu01]
+skipping: [gpu02]
+skipping: [gpu03]
+skipping: [gpu04]
+changed: [storage01]
+ 
+TASK [Install NFS client and Kerberos] *****************************************
+changed: [gpu01]
+changed: [gpu02]
+changed: [gpu03]
+changed: [gpu04]
+skipping: [storage01]
+ 
+TASK [Mount /mnt/research with sec=krb5p] **************************************
+changed: [gpu01]
+changed: [gpu02]
+changed: [gpu03]
+changed: [gpu04]
+skipping: [storage01]
+ 
+TASK [Mount /mnt/models read-only] *********************************************
+changed: [gpu01]
+changed: [gpu02]
+changed: [gpu03]
+changed: [gpu04]
+skipping: [storage01]
+ 
+PLAY RECAP *********************************************************************
+gpu01                      : ok=4    changed=3    unreachable=0    failed=0    skipped=3    rescued=0    ignored=0
+gpu02                      : ok=4    changed=3    unreachable=0    failed=0    skipped=3    rescued=0    ignored=0
+gpu03                      : ok=4    changed=3    unreachable=0    failed=0    skipped=3    rescued=0    ignored=0
+gpu04                      : ok=4    changed=3    unreachable=0    failed=0    skipped=3    rescued=0    ignored=0
+storage01                  : ok=4    changed=3    unreachable=0    failed=0    skipped=3    rescued=0    ignored=0
+ 
+ops@mgmt01:~/server-infrastructure$ ansible -i inventories/production.ini compute -m ansible.builtin.command -a "findmnt /mnt/research"
+gpu01 | CHANGED | rc=0 >>
+TARGET        SOURCE                           FSTYPE OPTIONS
+/mnt/research storage01.lab.internal:/research nfs4   rw,nosuid,nodev,relatime,vers=4.2,rsize=1048576,wsize=1048576,hard,proto=tcp,sec=krb5p,clientaddr=10.50.0.11
+gpu02 | CHANGED | rc=0 >>
+TARGET        SOURCE                           FSTYPE OPTIONS
+/mnt/research storage01.lab.internal:/research nfs4   rw,nosuid,nodev,relatime,vers=4.2,rsize=1048576,wsize=1048576,hard,proto=tcp,sec=krb5p,clientaddr=10.50.0.12
+gpu03 | CHANGED | rc=0 >>
+TARGET        SOURCE                           FSTYPE OPTIONS
+/mnt/research storage01.lab.internal:/research nfs4   rw,nosuid,nodev,relatime,vers=4.2,rsize=1048576,wsize=1048576,hard,proto=tcp,sec=krb5p,clientaddr=10.50.0.13
+gpu04 | CHANGED | rc=0 >>
+TARGET        SOURCE                           FSTYPE OPTIONS
+/mnt/research storage01.lab.internal:/research nfs4   rw,nosuid,nodev,relatime,vers=4.2,rsize=1048576,wsize=1048576,hard,proto=tcp,sec=krb5p,clientaddr=10.50.0.14
+ops@mgmt01:~/server-infrastructure$ ansible -i inventories/production.ini gpu01 -m ansible.builtin.command -a "findmnt /mnt/models"
+gpu01 | CHANGED | rc=0 >>
+TARGET      SOURCE                         FSTYPE OPTIONS
+/mnt/models storage01.lab.internal:/models nfs4   ro,nosuid,nodev,relatime,vers=4.2,rsize=1048576,wsize=1048576,hard,proto=tcp,sec=krb5p,clientaddr=10.50.0.11
+ops@mgmt01:~/server-infrastructure$ ansible -i inventories/production.ini gpu01 -m ansible.builtin.command -a "df -hT /mnt/research"
+gpu01 | CHANGED | rc=0 >>
+Filesystem                         Type  Size  Used Avail Use% Mounted on
+storage01.lab.internal:/research nfs4   33T  256K   33T   1% /mnt/research
+```
+- Where should a job write?
+  - /mnt/research: results to keep. On the pool, snapshots
+  - /scratch: fast temporary files, job's folder deleted at its end
+
 ### 76. Prove the whole stack, layer by layer
+
 ### 77. Lab: read every layer back, then sign Gate 4
+- Step 4.10 & Gate 4
+  - On gpu01, read OS, kernel, packages and holds.
+  - Read the loaded driver and who signed it.
+  - Try nvcc and docker: both are absent by design. Read why in the note.
+  - Check the services, then run the stack report for every server.
+  - As a researcher, start a CUDA container on one GPU through Slurm.
+```bash
+ops@mgmt01:~/server-infrastructure$ ssh ubuntu@10.20.0.11
+Welcome to Ubuntu 24.04.3 LTS (GNU/Linux 6.8.0-87-generic x86_64)
+ 
+ * Documentation:  https://help.ubuntu.com
+ 
+  System information as of Tue, 10 Nov 2026 08:10:54 UTC
+ 
+  System load:  0.08               Processes:             612
+  Usage of /:   0.9% of 879.05GB   Users logged in:       0
+  Memory usage: 1%                 IPv4 address for eno1.20: 10.20.0.11
+ 
+Last login: never
+ubuntu@gpu01:~$ lsb_release -a
+No LSB modules are available.
+Distributor ID:	Ubuntu
+Description:	Ubuntu 24.04.3 LTS
+Release:	24.04
+Codename:	noble
+ubuntu@gpu01:~$ uname -r
+6.8.0-87-generic
+ubuntu@gpu01:~$ dpkg -l | grep -E "nvidia|containerd|slurm|apptainer|mdadm"
+ii  apptainer                                     1.4.2-1                        amd64        Application containers for Linux: runs SIF images as the calling user, no daemon
+ii  containerd                                    1.7.24-0ubuntu1~24.04.2        amd64        daemon to control runC
+ii  libnvidia-compute-570                         570.195.03-0ubuntu0.24.04.1    amd64        NVIDIA libcompute package
+ii  libnvidia-container1                          1.17.4-1                       amd64        NVIDIA container runtime library
+hi  linux-modules-nvidia-570-open-6.8.0-87-generic 6.8.0-87.88+1                  amd64        Linux kernel nvidia modules for version 6.8.0-87
+ii  mdadm                                         4.3-1ubuntu2.1                 amd64        Tool to administer Linux MD arrays (software RAID)
+ii  nvidia-container-toolkit                      1.17.4-1                       amd64        NVIDIA Container toolkit
+ii  nvidia-container-toolkit-base                 1.17.4-1                       amd64        NVIDIA Container Toolkit Base
+hi  nvidia-driver-570-open                        570.195.03-0ubuntu0.24.04.1    amd64        NVIDIA driver (open kernel) metapackage
+ii  nvidia-utils-570                              570.195.03-0ubuntu0.24.04.1    amd64        NVIDIA driver support binaries
+ii  slurm-wlm-basic-plugins                       23.11.4-1.2ubuntu5             amd64        Slurm Workload Manager basic plugins
+ii  slurmd                                        23.11.4-1.2ubuntu5             amd64        SLURM compute node daemon
+ubuntu@gpu01:~$ apt-mark showhold
+linux-image-6.8.0-87-generic
+linux-modules-nvidia-570-open-6.8.0-87-generic
+nvidia-driver-570-open
+ubuntu@gpu01:~$ cat /proc/driver/nvidia/version
+NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  570.195.03  Release Build  (dvs-builder@U22-I3-AF03-09-1)  Fri Sep 19 21:48:31 UTC 2025
+GCC version:  gcc version 13.3.0 (Ubuntu 13.3.0-6ubuntu2~24.04)
+ubuntu@gpu01:~$ modinfo nvidia | grep -E "^version|^signer"
+version:        570.195.03
+signer:         Canonical Ltd. Kernel Module Signing
+ubuntu@gpu01:~$ nvidia-smi -L
+GPU 0: NVIDIA L40S (UUID: GPU-75b95685-824e-5620-79da-12ff2afa8452)
+GPU 1: NVIDIA L40S (UUID: GPU-aab4fcfc-b908-342b-fed5-bb8ea6e20d95)
+GPU 2: NVIDIA L40S (UUID: GPU-0bc20997-14da-9a0a-6fe2-c1e1332b71cc)
+GPU 3: NVIDIA L40S (UUID: GPU-40bdb00e-4b94-7815-f4de-6a70af12fb0f)
+ubuntu@gpu01:~$ nvcc --version
+Command 'nvcc' not found, but can be installed with:
+sudo apt install nvidia-cuda-toolkit
+ubuntu@gpu01:~$ docker --version
+Command 'docker' not found, but can be installed with:
+sudo snap install docker         # version 28.1.1+1, or
+sudo apt  install docker.io      # version 26.1.3-0ubuntu1~24.04.1
+sudo apt  install podman-docker  # version 4.9.3+ds1-1ubuntu0.2
+See 'snap info docker' for additional versions.
+ubuntu@gpu01:~$ nvidia-ctk --version
+NVIDIA Container Toolkit CLI version 1.17.4
+commit: 9b69590c7428470a72f2ae05f826412976af1395
+ubuntu@gpu01:~$ containerd --version
+containerd github.com/containerd/containerd 1.7.24 
+ubuntu@gpu01:~$ systemctl is-active containerd slurmd munge nvidia-persistenced chrony auditd ufw
+active
+active
+active
+active
+active
+active
+active
+ubuntu@gpu01:~$ systemctl status slurmd
+● slurmd.service - Slurm node daemon
+     Loaded: loaded (/usr/lib/systemd/system/slurmd.service; enabled; preset: enabled)
+     Active: active (running) since Tue 2026-11-10 04:56:05 UTC; 3h 16min ago
+   Main PID: 2419 (slurmd)
+      Tasks: 2 (limit: 618553)
+     Memory: 6.1M (peak: 9.8M)
+        CPU: 1.204s
+     CGroup: /system.slice/slurmd.service
+             └─2419 /usr/sbin/slurmd --systemd
+ubuntu@gpu01:~$ exit
+logout
+Connection to 10.20.0.11 closed.
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ cat bin/stack-report.sh
+#!/usr/bin/env bash
+# Ask every server, layer by layer, what is really installed and running,
+# and compare it with group_vars/versions.yml. Read-only.
+set -euo pipefail
+ansible -i inventories/production.ini all -b -m ansible.builtin.script -a bin/collect-stack.sh --one-line \
+  | python3 bin/render-stack.py --expected group_vars/versions.yml
+ops@mgmt01:~/server-infrastructure$ ./bin/stack-report.sh
+layer               expected                              gpu01     gpu02     gpu03     gpu04     storage01
+------------------- ------------------------------------- --------- --------- --------- --------- ---------
+OS image            Ubuntu 24.04.3, kernel 6.8.0-87       ok        ok        ok        ok        ok
+OS disk             md0 raid1 [UU], / on ext4             ok        ok        ok        ok        ok
+Data disks          md1 raid0 /scratch, zpool tank raidz2 ok        ok        ok        ok        ok
+Secure baseline     sshd policy, ufw, auditd, chrony      ok        ok        ok        ok        ok
+Logs and metrics    rsyslog forward, node exporter        ok        ok        ok        ok        ok
+GPU driver          driver 570.195.03 (open), 4 GPUs      ok        ok        ok        ok        n/a
+Container runtime   containerd 1.7.24, nvidia-ctk 1.17.4  ok        ok        ok        ok        n/a
+Scheduler           slurmd 23.11.4, munge, apptainer      ok        ok        ok        ok        n/a
+Shared storage      NFSv4.2 sec=krb5p                     ok        ok        ok        ok        ok
+CUDA in containers  image cuda12.6 on driver 12.8         ok        ok        ok        ok        n/a
+ 
+stack complete on 5 of 5 servers
+# On research workstation
+mei@ws-research01:~$ srun --gres=gpu:1 apptainer exec --nv /mnt/models/containers/nvidia/cuda_12.6.2-base-ubuntu24.04.sif nvidia-smi -L
+GPU 0: NVIDIA L40S (UUID: GPU-75b95685-824e-5620-79da-12ff2afa8452)
+mei@ws-research01:~$ srun --gres=gpu:1 apptainer exec --nv docker://nvidia/cuda:12.6.2-base-ubuntu24.04 nvidia-smi -L
+FATAL:   Unable to handle docker://nvidia/cuda:12.6.2-base-ubuntu24.04 uri: failed to get checksum for docker://nvidia/cuda:12.6.2-base-ubuntu24.04: pinging container registry registry-1.docker.io: Get "https://registry-1.docker.io/v2/": dial tcp: lookup registry-1.docker.io on 10.20.0.53:53: no such host
+srun: error: gpu01: task 0: Exited with exit code 255
+```
+- Read the eight items on the Gate 4 screen.
+- Fix what fails in the step that owns it.
+- Sign off when all pass.
+- Gate 4: workload acceptance
+  - GPU, container, scheduler and storage checklist · 8/8
+    1. Approved GPU driver on every GPU node, all GPUs present
+    2. No driver or kernel errors in the boot log
+    3. Containers can use a GPU, only from the internal registry
+    4. Scheduler sees every node and every GPU
+    5. A job gets only the GPUs it was allocated
+    6. Shared storage mounted with Kerberos privacy
+    7. Data disks built by the play and mounted on every server
+    8. Every layer of the stack read back from the servers
+
 ### 78. Section 7 recap: from servers to a cluster
-2min
-Not completed
-Start
-Quiz 7: Section 7 quiz: GPU driver, containers, Slurm and storage
+- Each gpu node
+  - baseline
+  - signed driver
+  - container runtime
+  - Slurm daemon
+  - Fast scratch
+  - Shared storage
+
+### Quiz 7: Section 7 quiz: GPU driver, containers, Slurm and storage
+- Nvcc is missing in the computing nodes on purpose - each project's image brings its own CUDA and framework so the hosts stay identical on every node
+- Instead of /dev/sda or /dev/nvme01, we use /dev/disk/by-id path, as kernel name may change drives while serial number cannot move
+
+## Section 8: Prove it: burn-in, acceptance and security
 
 ### 79. Burn-in: CPU, memory, disks, GPUs
+
 ### 80. Lab: burn in the canary, part by part
+- Steps 5.1-5.4
+  - Install the verification tools with a play.
+  - Read the BMC health of gpu01, then of all servers.
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/verify-tools.yml
+ 
+PLAY [Install verification tools] **********************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu01]
+ok: [gpu02]
+ok: [gpu03]
+ok: [gpu04]
+ok: [storage01]
+ 
+TASK [Install burn-in and diagnostic packages] *********************************
+changed: [gpu01]
+changed: [gpu02]
+changed: [gpu03]
+changed: [gpu04]
+changed: [storage01]
+ 
+TASK [Install NVIDIA DCGM on GPU nodes] ****************************************
+changed: [gpu01]
+changed: [gpu02]
+changed: [gpu03]
+changed: [gpu04]
+skipping: [storage01]
+ 
+PLAY RECAP *********************************************************************
+gpu01                      : ok=3    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu02                      : ok=3    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu03                      : ok=3    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu04                      : ok=3    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+storage01                  : ok=2    changed=1    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0
+ 
+ops@mgmt01:~/server-infrastructure$ cat bin/bmc-health.sh
+#!/usr/bin/env bash
+# Read sensors and the System Event Log of one BMC (or all) through Redfish.
+# Session token from the vault; TLS verified against the internal CA.
+set -euo pipefail
+rf() { curl --fail --silent --show-error --cacert /etc/pki/bmc-ca.pem -H "X-Auth-Token: $(vault read -field=session "bmc/$1/svc-monitor")" "https://$2/redfish/v1/$3"; }
+for node in $NODES; do
+  ip=$(awk -F, -v n="$node" '$1==n{print $5}' ~/cluster-design/assets.csv)
+  rf "$node" "$ip" Chassis/System.Embedded.1/Thermal | jq -r '.Temperatures[] | [.Name, .ReadingCelsius, .Status.Health] | @tsv'
+  rf "$node" "$ip" Chassis/System.Embedded.1/Power   | jq -r '.PowerSupplies[] | [.Name, .Status.Health] | @tsv'
+  rf "$node" "$ip" Managers/BMC.Embedded.1/LogServices/Sel/Entries | jq -r '.Members[] | select(.Severity != "OK") | [.Created, .Severity, .Message] | @tsv'
+done
+ops@mgmt01:~/server-infrastructure$ ./bin/bmc-health.sh gpu01
+== gpu01 (10.10.0.11)
+Inlet Temp	22	OK
+CPU1 Temp	41	OK
+CPU2 Temp	42	OK
+PS1 Status	OK
+PS2 Status	OK
+SEL: no entries above OK
+ops@mgmt01:~/server-infrastructure$ ./bin/bmc-health.sh all
+== gpu01 (10.10.0.11)
+Inlet Temp	22	OK
+CPU1 Temp	41	OK
+CPU2 Temp	42	OK
+PS1 Status	OK
+PS2 Status	OK
+SEL: no entries above OK
+== gpu02 (10.10.0.12)
+Inlet Temp	23	OK
+CPU1 Temp	42	OK
+CPU2 Temp	43	OK
+PS1 Status	OK
+PS2 Status	OK
+SEL: no entries above OK
+== gpu03 (10.10.0.13)
+Inlet Temp	22	OK
+CPU1 Temp	43	OK
+CPU2 Temp	44	OK
+PS1 Status	OK
+PS2 Status	OK
+SEL: no entries above OK
+== gpu04 (10.10.0.14)
+Inlet Temp	23	OK
+CPU1 Temp	44	OK
+CPU2 Temp	45	OK
+PS1 Status	OK
+PS2 Status	OK
+SEL: no entries above OK
+== storage01 (10.10.0.31)
+Inlet Temp	22	OK
+CPU1 Temp	45	OK
+CPU2 Temp	46	OK
+PS1 Status	OK
+PS2 Status	OK
+SEL: no entries above OK
+== mgmt01 (10.10.0.41)
+Inlet Temp	23	OK
+CPU1 Temp	46	OK
+CPU2 Temp	47	OK
+PS1 Status	OK
+PS2 Status	OK
+SEL: no entries above OK
+```
+
 ### 81. The whole fleet and the acceptance report
+
 ### 82. Lab: the network, the whole fleet, the report, Gate 5
+- Step 5.5-5.7 & Gate 5
+  - Check the negotiated speed of the data NIC.
+  - Measure throughput to gpu02.
+  - As the researcher, run the all-reduce test on four GPUs.
+```bash
+mei@ws-research01:~$ sinfo
+PARTITION AVAIL  TIMELIMIT  NODES  STATE NODELIST
+gpu*         up 2-00:00:00      4   idle gpu[01-04]
+mei@ws-research01:~$ srun --gres=gpu:1 -c 2 --mem=4G --time=00:05:00 nvidia-smi -L
+GPU 0: NVIDIA L40S (UUID: GPU-75b95685-824e-5620-79da-12ff2afa8452)
+mei@ws-research01:~$ srun --gres=gpu:1 -c 2 hostname
+gpu01
+mei@ws-research01:~$ srun --gres=gpu:5 nvidia-smi -L
+srun: error: Unable to allocate resources: Requested node configuration is not available
+mei@ws-research01:~$ ssh mei@10.20.0.11
+ssh: connect to host 10.20.0.11 port 22: Connection timed out
+mei@ws-research01:~$ srun --gres=gpu:1 apptainer exec --nv /mnt/models/containers/nvidia/cuda_12.6.2-base-ubuntu24.04.sif nvidia-smi -L
+GPU 0: NVIDIA L40S (UUID: GPU-75b95685-824e-5620-79da-12ff2afa8452)
+mei@ws-research01:~$ srun --gres=gpu:1 apptainer exec --nv docker://nvidia/cuda:12.6.2-base-ubuntu24.04 nvidia-smi -L
+FATAL:   Unable to handle docker://nvidia/cuda:12.6.2-base-ubuntu24.04 uri: failed to get checksum for docker://nvidia/cuda:12.6.2-base-ubuntu24.04: pinging container registry registry-1.docker.io: Get "https://registry-1.docker.io/v2/": dial tcp: lookup registry-1.docker.io on 10.20.0.53:53: no such host
+srun: error: gpu01: task 0: Exited with exit code 255
+mei@ws-research01:~$ srun --gres=gpu:4 -c 8 all_reduce_perf -b 8M -e 128M -f 2 -g 4
+# nThread 1 nGpus 4 minBytes 8388608 maxBytes 134217728 step: 2(factor) warmup iters: 5 iters: 20 agg iters: 1 validation: 1 graph: 0
+#
+# Using devices
+#  Rank  0 Group  0 Pid  61204 on      gpu01 device  0 [0x17] NVIDIA L40S
+#  Rank  1 Group  0 Pid  61204 on      gpu01 device  1 [0x65] NVIDIA L40S
+#  Rank  2 Group  0 Pid  61204 on      gpu01 device  2 [0xb1] NVIDIA L40S
+#  Rank  3 Group  0 Pid  61204 on      gpu01 device  3 [0xca] NVIDIA L40S
+#
+#                                                              out-of-place                       in-place
+#       size         count      type   redop    root     time   algbw   busbw #wrong     time   algbw   busbw #wrong
+#        (B)    (elements)                               (us)  (GB/s)  (GB/s)            (us)  (GB/s)  (GB/s)
+     8388608       2097152     float     sum      -1    612.4   13.70   20.55      0    604.9   13.87   20.80      0
+    16777216       4194304     float     sum      -1   1190.3   14.09   21.14      0   1183.7   14.17   21.26      0
+    33554432       8388608     float     sum      -1   2351.8   14.27   21.40      0   2344.0   14.32   21.47      0
+    67108864      16777216     float     sum      -1   4688.1   14.31   21.47      0   4679.6   14.34   21.51      0
+   134217728      33554432     float     sum      -1   9361.7   14.34   21.51      0   9350.2   14.35   21.53      0
+# Out of bounds values : 0 OK
+# Avg bus bandwidth    : 21.2647
+#
+(illustrative figures for a 4 x L40S node without NVLink; not a measurement)
+mei@ws-research01:~$ 
+```  
+- Read the play and run it.
+- Compare versions with the pins.
+- Dry-run the baseline: it must report no change.
+
+<img src="./part82.png" height="400">
+
+- Fault active: A DIMM corrects errors under load (gpu02)
+  - Symptom. The suite fails on gpu02 at "Memory error counters must be zero". The server otherwise works.
+  - Diagnose
+    mgmt01: cd ~/server-infrastructure
+    mgmt01: ansible-playbook -i inventories/production.ini playbooks/verify.yml --limit gpu02
+    mgmt01: ansible -i inventories/production.ini gpu02 -b -m ansible.builtin.command -a "ras-mc-ctl --summary"
+    mgmt01: ./bin/bmc-health.sh gpu02
+  - How to read it. rasdaemon counted 412 corrected errors on CPU2_DIMM_B4, and the BMC event log names the same DIMM. Two independent sources agree, so this is the module, not the software.
+  - Fix. Drain gpu02, have the technician replace DIMM B4 on the Rack screen, run the suite on that node again, then return it to service.
+    - mgmt01: sudo scontrol update nodename=gpu02 state=drain reason="DIMM B4"
+    - mgmt01: sinfo
+  - At Rack, Technician replaces the part (opens the Rack screen)
+    - mgmt01: ansible-playbook -i inventories/production.ini playbooks/verify.yml --limit gpu02
+    - mgmt01: sudo scontrol update nodename=gpu02 state=resume
+    - mgmt01: ./bin/bmc-health.sh all
+- Fault active: A GPU falls off the bus under stress (gpu03)
+  - Symptom. The suite fails on gpu03 at "GPU diagnostics": Xid 79 on GPU 2. nvidia-smi then lists three GPUs.
+  - Diagnose
+    - mgmt01: cd ~/server-infrastructure
+    - mgmt01: ansible-playbook -i inventories/production.ini playbooks/verify.yml --limit gpu03
+    - mgmt01: ansible -i inventories/production.ini gpu03 -b -m ansible.builtin.command -a "nvidia-smi -L"
+    - mgmt01: ansible -i inventories/production.ini gpu03 -b -m ansible.builtin.shell -a "dmesg | grep -i xid"
+    - mgmt01: ./bin/bmc-health.sh gpu03
+  - How to read it. Xid 79 means the GPU stopped answering on PCIe. Together with a bus fatal error at slot 5 in the BMC log it points at the card, its riser or its power cable. A reboot may bring it back until the next heavy job.
+  - Fix. Drain gpu03, have the technician replace the GPU in slot 5 on the Rack screen, run the suite on that node again, then return it to service.
+    - mgmt01: sudo scontrol update nodename=gpu03 state=drain reason="the GPU in slot 5"
+    - mgmt01: sinfo
+    - At Rack,  Technician replaces the part (opens the Rack screen)
+      - mgmt01: ansible-playbook -i inventories/production.ini playbooks/verify.yml --limit gpu03
+      - mgmt01: sudo scontrol update nodename=gpu03 state=resume
+      - mgmt01: ./bin/bmc-health.sh all
+- Fault active: An NVMe drive is worn out (gpu04)
+  - Symptom. The suite fails on gpu04 at "Disk health": nvme3n1 reports a critical warning.
+  - Diagnose
+    - mgmt01: cd ~/server-infrastructure
+    - mgmt01: ansible-playbook -i inventories/production.ini playbooks/verify.yml --limit gpu04
+    - mgmt01: ansible -i inventories/production.ini gpu04 -b -m ansible.builtin.command -a "nvme smart-log /dev/nvme3n1"
+    - mgmt01: ansible -i inventories/production.ini gpu04 -b -m ansible.builtin.command -a "smartctl -H /dev/nvme3n1"
+    - mgmt01: ./bin/bmc-health.sh gpu04
+  - How to read it. critical_warning 0x4, 97% of rated life used, 38 media errors, 31,402 power-on hours. This drive is not new: it does not match the purchase record. Besides replacing it, raise it with the supplier.
+  - Fix. Drain gpu04, have the technician replace NVMe drive 3 on the Rack screen, run the suite on that node again, then return it to service.
+    - mgmt01: sudo scontrol update nodename=gpu04 state=drain reason="NVMe drive 3"
+    - mgmt01: sinfo
+  - At Rack, Technician replaces the part (opens the Rack screen)
+    - mgmt01: ansible-playbook -i inventories/production.ini playbooks/verify.yml --limit gpu04
+    - mgmt01: sudo scontrol update nodename=gpu04 state=resume
+    - mgmt01: ./bin/bmc-health.sh all
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ cat playbooks/verify.yml
+---
+- name: Hardware and software acceptance
+  hosts: all
+  become: true
+  # no serial: every server is tested, and one failure does not hide the others
+ 
+  tasks:
+    - name: CPU and memory burn-in (stress-ng, 10 min)
+      ansible.builtin.command: stress-ng --cpu 0 --vm 8 --vm-bytes 80% --timeout 10m --metrics-brief
+      changed_when: false
+ 
+    - name: Memory error counters must be zero
+      ansible.builtin.command: ras-mc-ctl --summary
+      register: ras
+      changed_when: false
+      failed_when: "'No Memory errors' not in ras.stdout"
+ 
+    - name: Disk health (SMART and NVMe log)
+      ansible.builtin.script: files/verify/disk-health.sh
+      changed_when: false
+ 
+    - name: Disk read benchmark (fio, read-only)
+      ansible.builtin.script: files/verify/fio-read.sh
+      changed_when: false
+ 
+    - name: GPU diagnostics (dcgmi diag -r 3)
+      ansible.builtin.command: dcgmi diag -r 3
+      changed_when: false
+      when: "'compute' in group_names"
+ 
+    - name: Link speed and throughput
+      ansible.builtin.script: files/verify/net-check.sh
+      changed_when: false
+ 
+    - name: Record the result
+      ansible.builtin.copy:
+        dest: /var/lib/acceptance/passed
+        content: "{{ ansible_date_time.iso8601 }} commit {{ lookup('pipe', 'git rev-parse --short HEAD') }}\n"
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/verify.yml
+ 
+PLAY [Hardware and software acceptance] ****************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu01]
+ok: [gpu02]
+ok: [gpu03]
+ok: [gpu04]
+ok: [storage01]
+ 
+TASK [CPU and memory burn-in (stress-ng, 10 min)] ******************************
+ok: [gpu01]
+ok: [gpu02]
+ok: [gpu03]
+ok: [gpu04]
+ok: [storage01]
+ 
+TASK [Memory error counters must be zero] **************************************
+ok: [gpu01]
+fatal: [gpu02]: FAILED! => {"changed": false, "failed_when_result": true, "stdout": "Memory controller events summary:\n\tCorrected on DIMM Label(s): 'CPU2_DIMM_B4' location: 1:1:0 errors: 412"}
+ok: [gpu03]
+ok: [gpu04]
+ok: [storage01]
+ 
+TASK [Disk health (SMART and NVMe log)] ****************************************
+ok: [gpu01]
+ok: [gpu03]
+fatal: [gpu04]: FAILED! => {"changed": false, "rc": 1, "stdout": "nvme3n1: critical_warning 0x04 (reliability degraded), percentage_used 97%, media_errors 38"}
+ok: [storage01]
+ 
+TASK [Disk read benchmark (fio, read-only)] ************************************
+ok: [gpu01]
+ok: [gpu03]
+ok: [storage01]
+ 
+TASK [GPU diagnostics (dcgmi diag -r 3)] ***************************************
+ok: [gpu01]
+fatal: [gpu03]: FAILED! => {"changed": false, "rc": 226, "stdout": "Targeted Stress: Fail - GPU 2: Xid 79 detected: GPU has fallen off the bus"}
+skipping: [storage01]
+ 
+TASK [Link speed and throughput] ***********************************************
+ok: [gpu01]
+ok: [storage01]
+ 
+TASK [Record the result] *******************************************************
+changed: [gpu01]
+changed: [storage01]
+ 
+PLAY RECAP *********************************************************************
+gpu01                      : ok=8    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu02                      : ok=2    changed=0    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0
+gpu03                      : ok=5    changed=0    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0
+gpu04                      : ok=3    changed=0    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0
+storage01                  : ok=7    changed=1    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0
+ 
+ops@mgmt01:~/server-infrastructure$ ./bin/verify-versions.sh
+server      kernel               nvidia-open   containerd  nvidia-ctk  slurmd    result
+----------  -------------------  ------------  ----------  ----------  --------  ------
+gpu01       6.8.0-87-generic     570.195.03    1.7.24      1.17.4      23.11.4   PINNED
+gpu02       6.8.0-87-generic     570.195.03    1.7.24      1.17.4      23.11.4   PINNED
+gpu03       6.8.0-87-generic     570.195.03    1.7.24      1.17.4      23.11.4   PINNED
+gpu04       6.8.0-87-generic     570.195.03    1.7.24      1.17.4      23.11.4   PINNED
+storage01   6.8.0-87-generic     -             -           -           -         PINNED
+ 
+all servers match group_vars/versions.yml
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/baseline.yml --check
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu01]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu01] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu01]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu01]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [gpu01]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu01]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu01]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu01]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu01]
+ 
+TASK [Enable time synchronization] *********************************************
+ok: [gpu01]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu01]
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu02]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu02] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu02]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu02]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [gpu02]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu02]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu02]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu02]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu02]
+ 
+TASK [Enable time synchronization] *********************************************
+ok: [gpu02]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu02]
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu03]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu03] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu03]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu03]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [gpu03]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu03]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu03]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu03]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu03]
+ 
+TASK [Enable time synchronization] *********************************************
+ok: [gpu03]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu03]
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu04]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu04] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu04]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu04]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [gpu04]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu04]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu04]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu04]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu04]
+ 
+TASK [Enable time synchronization] *********************************************
+ok: [gpu04]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu04]
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [storage01]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [storage01] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [storage01]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [storage01]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [storage01]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [storage01]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [storage01]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [storage01]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [storage01]
+ 
+TASK [Enable time synchronization] *********************************************
+ok: [storage01]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [storage01]
+ 
+PLAY RECAP *********************************************************************
+gpu01                      : ok=11    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu02                      : ok=11    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu03                      : ok=11    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu04                      : ok=11    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+storage01                  : ok=11    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+```
+- Read the event log of every BMC once more, after the load.
+- Generate the report.
+- Read it.
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ ./bin/bmc-health.sh all
+== gpu01 (10.10.0.11)
+Inlet Temp	22	OK
+CPU1 Temp	41	OK
+CPU2 Temp	42	OK
+PS1 Status	OK
+PS2 Status	OK
+SEL: no entries above OK
+== gpu02 (10.10.0.12)
+Inlet Temp	23	OK
+CPU1 Temp	42	OK
+CPU2 Temp	43	OK
+PS1 Status	OK
+PS2 Status	OK
+2026-11-10T05:52:11Z	Warning	Correctable memory error rate exceeded for DIMM_B4.
+== gpu03 (10.10.0.13)
+Inlet Temp	22	OK
+CPU1 Temp	43	OK
+CPU2 Temp	44	OK
+PS1 Status	OK
+PS2 Status	OK
+2026-11-10T06:14:20Z	Critical	A bus fatal error was detected on a component at slot 5.
+== gpu04 (10.10.0.14)
+Inlet Temp	23	OK
+CPU1 Temp	44	OK
+CPU2 Temp	45	OK
+PS1 Status	OK
+PS2 Status	OK
+2026-11-10T04:40:02Z	Warning	Drive 3 in disk drive bay 1 is reporting predictive failure.
+== storage01 (10.10.0.31)
+Inlet Temp	22	OK
+CPU1 Temp	45	OK
+CPU2 Temp	46	OK
+PS1 Status	OK
+PS2 Status	OK
+SEL: no entries above OK
+== mgmt01 (10.10.0.41)
+Inlet Temp	23	OK
+CPU1 Temp	46	OK
+CPU2 Temp	47	OK
+PS1 Status	OK
+PS2 Status	OK
+SEL: no entries above OK
+ops@mgmt01:~/server-infrastructure$ ./bin/acceptance-report.sh
+collected results for 5 servers
+wrote reports/acceptance.md
+ 
+gpu01      ACCEPTED
+gpu02      REJECTED
+gpu03      REJECTED
+gpu04      REJECTED
+storage01  ACCEPTED
+ops@mgmt01:~/server-infrastructure$ cat reports/acceptance.md
+# Acceptance report
+ 
+Generated 2026-11-10 10:51 UTC from commit 7c41e9a by ops@mgmt01
+ 
+| Server | BMC | CPU | Memory | Disks | GPU | Network | Software | Result |
+|---|---|---|---|---|---|---|---|---|
+| gpu01 | PASS | PASS | PASS | PASS | PASS | PASS | PASS | ACCEPTED |
+| gpu02 | FAIL | PASS | FAIL | PASS | PASS | PASS | PASS | REJECTED |
+| gpu03 | FAIL | PASS | PASS | PASS | FAIL | PASS | PASS | REJECTED |
+| gpu04 | FAIL | PASS | PASS | FAIL | PASS | PASS | PASS | REJECTED |
+| storage01 | PASS | PASS | PASS | PASS | N/A | PASS | PASS | ACCEPTED |
+ 
+Benchmark figures in this lab are illustrative. A real report attaches the raw tool output per server.
+```
+- Gate 5: infrastructure verification
+  - Hardware and software acceptance checklist · 2/7
+    1. BMC sensors and event logs are clean on every server
+    2. CPU and memory survive burn-in with zero error counters
+    3. Every disk is healthy and performs as expected
+    4. Every GPU passes diagnostics under load
+    5. Network links run at design speed
+    6. Installed versions match the pinned versions, no drift
+    7. Acceptance report generated with every server ACCEPTED
+
 ### 83. Tests that must fail, tests that must pass
+
 ### 84. Lab: six blocked attempts, two successes
+- Steps 6.1-6.4
+  - Create a QOS that caps a user at two GPUs and refuses a job over the cap at submission (DenyOnLimit).
+  - Create two project accounts and put mei in one of them.
+  - Read back the associations, then the enforcement line that slurm.conf in the repository has carried since step 4.5.
+```bash
+ops@mgmt01:~/server-infrastructure$ sudo sacctmgr -i add qos research MaxTRESPerUser=gres/gpu=2 Flags=DenyOnLimit
+ Adding QOS(s)
+  research
+ Settings
+  Description    = research
+  Flags          = DenyOnLimit
+  MaxTRESPerUser = gres/gpu=2
+ops@mgmt01:~/server-infrastructure$ sudo sacctmgr -i add account qm-test Description="acceptance test project" qos=research
+ Adding Account(s)
+  qm-test
+ Settings
+  Description     = acceptance
+  Organization    = qm-test
+ Associations
+  A = qm-test      C = quill 
+ Settings
+  Parent        = root
+ops@mgmt01:~/server-infrastructure$ sudo sacctmgr -i add account qm-search Description="manual search" qos=research
+ Adding Account(s)
+  qm-search
+ Settings
+  Description     = manual
+  Organization    = qm-search
+ Associations
+  A = qm-search      C = quill 
+ Settings
+  Parent        = root
+ops@mgmt01:~/server-infrastructure$ sudo sacctmgr -i add user mei account=qm-test
+ Adding User(s)
+  mei
+ Associations =
+  U = mei  A = qm-test     C = quill 
+ Non Default Settings
+ops@mgmt01:~/server-infrastructure$ sacctmgr show assoc format=account,user,qos,maxtrespu
+   Account       User        QOS   GrpTRES MaxTRESPU
+---------- ---------- ---------- --------- ---------
+      root                normal                    
+   qm-test              research
+   qm-test        mei   research           gres/gpu=2
+ qm-search              research
+```
+- From the researcher workstation: try the BMC and SSH.
+- From a compute node: try the Internet by name and by address.
+- From mgmt01: try root, then a password login.
+```bash
+# From research workstation
+mei@ws-research01:~$ curl --connect-timeout 5 --cacert /etc/pki/bmc-ca.pem -I https://10.10.0.11 # must fail
+curl: (28) Failed to connect to 10.10.0.11 port 443 after 5002 ms: Timeout was reached
+# ✓ PASS (negative test): refused as required. the switch ACL RESEARCH_IN drops research-to-BMC traffic, so the connection times out.
+mei@ws-research01:~$ ssh mei@10.20.0.11 # must fail
+ssh: connect to host 10.20.0.11 port 22: Connection timed out
+# ✓ PASS (negative test): refused as required. the same ACL drops TCP 22 from the research network to compute nodes; researchers reach nodes only through Slurm.
+# mgmt01
+ops@mgmt01:~/server-infrastructure$ ansible -i inventories/production.ini gpu01 -m ansible.builtin.command -a "curl --connect-timeout 5 -I https://pypi.org"
+gpu01 | FAILED | rc=6 >>
+curl: (6) Could not resolve host: pypi.org
+# ✓ PASS (negative test): refused as required. the internal DNS does not resolve public names (curl error 6).
+ops@mgmt01:~/server-infrastructure$ ansible -i inventories/production.ini gpu01 -m ansible.builtin.command -a "curl --connect-timeout 5 -I https://151.101.0.223"
+gpu01 | FAILED | rc=28 >>
+curl: (28) Failed to connect to 151.101.0.223 port 443 after 5002 ms: Timeout was reached
+# ✓ PASS (negative test): refused as required. the compute network has no route to the Internet, so a public address times out (curl error 28).
+ops@mgmt01:~/server-infrastructure$ ssh root@10.20.0.11
+root@10.20.0.11: Permission denied (publickey).
+# ✓ PASS (negative test): refused as required. sshd has PermitRootLogin no and root holds no key.
+ops@mgmt01:~/server-infrastructure$ ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password ubuntu@10.20.0.11
+ubuntu@10.20.0.11: Permission denied (publickey).
+# ✓ PASS (negative test): refused as required. sshd has PasswordAuthentication no; only keys are accepted.
+```
+- From the admin laptop, log in to the bastion with your - personal account.
+- Enter the six-digit code from the authenticator.
+- From the researcher workstation, run a one-GPU job.
+```bash
+sre@sre-laptop:~/iso$ ssh n.admin@10.20.0.5
+(n.admin@10.20.0.5) Verification code: 
+482913
+Authorized access only. This session is recorded (session id 7f3a91c2).
+Last login: Mon Nov  9 08:14:51 2026 from 10.10.0.100
+n.admin@gw01:~$ 
+```
+- As the researcher: list the projects, read your own, try the other one.
+- Ask for three GPUs with a two-GPU quota.
+- As the admin, with sudo, try to list a project.
+```bash
+# research workstation
+mei@ws-research01:~$ srun ls -l /mnt/research
+total 8
+drwxrws--- 3 root qm-search 4096 Nov 10 05:02 qm-search
+drwxrws--- 3 root qm-test 4096 Nov 10 05:02 qm-test
+mei@ws-research01:~$ srun cat /mnt/research/qm-test/README.md
+Project qm-test: acceptance test project
+Synthetic sample data only in this lab. Members: mei
+mei@ws-research01:~$ srun ls /mnt/research/qm-search
+ls: cannot open directory '/mnt/research/qm-search': Permission denied
+mei@ws-research01:~$ srun --gres=gpu:3 nvidia-smi -L
+srun: error: Unable to allocate resources: Job violates accounting/QOS policy (job submit limit, user's size and/or time limits)
+# mgmt01
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ ansible -i inventories/production.ini gpu01 -b -m ansible.builtin.command -a "ls /mnt/research/qm-search"
+gpu01 | FAILED | rc=2 >>
+ls: cannot open directory '/mnt/research/qm-search': Permission denied
+```
+
 ### 85. Drift, change and restore
+- What if someone changed gpu02, without updating git
+- Drift check -> next check
+  - When change found, update git after review
+
 ### 86. Lab: a quiet fix caught, a change done right, a restore
+- Step 6.5-6.8 & Gate 6
+  - Log in to gpu02 and drop a file that re-enables password login.
+  - Dry-run the baseline: it must report the difference.
+  - Run the baseline for real, then dry-run again.
+```bash
+ops@mgmt01:~/server-infrastructure$ ssh ubuntu@10.20.0.12
+Welcome to Ubuntu 24.04.3 LTS (GNU/Linux 6.8.0-87-generic x86_64)
+ 
+ * Documentation:  https://help.ubuntu.com
+ 
+  System information as of Tue, 10 Nov 2026 14:07:38 UTC
+ 
+  System load:  0.08               Processes:             612
+  Usage of /:   0.9% of 879.05GB   Users logged in:       0
+  Memory usage: 1%                 IPv4 address for eno1.20: 10.20.0.12
+ 
+Last login: never
+ubuntu@gpu02:~$ echo "PasswordAuthentication yes" | sudo tee /etc/ssh/sshd_config.d/00-debug.conf
+PasswordAuthentication yes
+ubuntu@gpu02:~$ sudo sshd -T | grep passwordauthentication
+passwordauthentication yes
+ubuntu@gpu02:~$ exit
+logout
+Connection to 10.20.0.12 closed.
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/baseline.yml --check --diff
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu01]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu01] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu01]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu01]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [gpu01]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu01]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu01]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu01]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu01]
+ 
+TASK [Enable time synchronization] *********************************************
+ok: [gpu01]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu01]
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu02]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu02] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu02]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu02]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+--- before
++++ after
+@@ -1,1 +0,0 @@
+-/etc/ssh/sshd_config.d/00-debug.conf (unmanaged file)
+ 
+changed: [gpu02]
+ 
+RUNNING HANDLER [Validate sshd] ************************************************
+ok: [gpu02]
+ 
+RUNNING HANDLER [Reload sshd] **************************************************
+changed: [gpu02]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu02]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu02]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu02]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu02]
+ 
+TASK [Enable time synchronization] *********************************************
+ok: [gpu02]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu02]
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu03]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu03] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu03]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu03]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [gpu03]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu03]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu03]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu03]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu03]
+ 
+TASK [Enable time synchronization] *********************************************
+ok: [gpu03]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu03]
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu04]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu04] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu04]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu04]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [gpu04]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu04]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu04]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu04]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu04]
+ 
+TASK [Enable time synchronization] *********************************************
+ok: [gpu04]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu04]
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [storage01]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [storage01] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [storage01]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [storage01]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [storage01]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [storage01]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [storage01]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [storage01]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [storage01]
+ 
+TASK [Enable time synchronization] *********************************************
+ok: [storage01]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [storage01]
+ 
+PLAY RECAP *********************************************************************
+gpu01                      : ok=11    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu02                      : ok=13    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu03                      : ok=11    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu04                      : ok=11    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+storage01                  : ok=11    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+ 
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/baseline.yml
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu01]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu01] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu01]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu01]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [gpu01]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu01]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu01]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu01]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu01]
+ 
+TASK [Enable time synchronization] *********************************************
+ok: [gpu01]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu01]
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu02]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu02] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu02]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu02]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+changed: [gpu02]
+ 
+RUNNING HANDLER [Validate sshd] ************************************************
+ok: [gpu02]
+ 
+RUNNING HANDLER [Reload sshd] **************************************************
+changed: [gpu02]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu02]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu02]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu02]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu02]
+ 
+TASK [Enable time synchronization] *********************************************
+ok: [gpu02]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu02]
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu03]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu03] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu03]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu03]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [gpu03]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu03]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu03]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu03]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu03]
+ 
+TASK [Enable time synchronization] *********************************************
+ok: [gpu03]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu03]
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu04]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu04] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu04]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu04]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [gpu04]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu04]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu04]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu04]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu04]
+ 
+TASK [Enable time synchronization] *********************************************
+ok: [gpu04]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu04]
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [storage01]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [storage01] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [storage01]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [storage01]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [storage01]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [storage01]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [storage01]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [storage01]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [storage01]
+ 
+TASK [Enable time synchronization] *********************************************
+ok: [storage01]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [storage01]
+ 
+PLAY RECAP *********************************************************************
+gpu01                      : ok=11    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu02                      : ok=13    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu03                      : ok=11    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu04                      : ok=11    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+storage01                  : ok=11    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+```
+- Make the change on a branch, stage only the file you changed, commit and push it.
+- On the Change screen: get both reviews, then merge.
+- Pull main, drain the canary and check it (sinfo, time sync), apply, resume, then roll out.
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ git checkout -b chg-1112-backup-ntp
+Switched to a new branch 'chg-1112-backup-ntp'
+ops@mgmt01:~/server-infrastructure$ echo "ntp_server_backup: 10.20.0.124" >> group_vars/all.yml
+ops@mgmt01:~/server-infrastructure$ git diff
+diff --git a/group_vars/all.yml b/group_vars/all.yml
+index 3b1f0a2..9c4d7e1 100644
+--- a/group_vars/all.yml
++++ b/group_vars/all.yml
+@@ -4,3 +4,4 @@
+ bastion_ip: 10.20.0.5
+ ntp_server: 10.20.0.123
+ syslog_server: 10.20.0.60
++ntp_server_backup: 10.20.0.124
+ops@mgmt01:~/server-infrastructure$ git add group_vars/all.yml
+ops@mgmt01:~/server-infrastructure$ git commit -m "time: add backup NTP source (CHG-2026-1112)"
+[chg-1112-backup-ntp e41b7d2] time: add backup NTP source (CHG-2026-1112)
+ 1 file changed, 1 insertion(+)
+ops@mgmt01:~/server-infrastructure$ git push -u origin chg-1112-backup-ntp
+Enumerating objects: 7, done.
+Writing objects: 100% (4/4), 412 bytes | 412.00 KiB/s, done.
+remote: 
+remote: To create a merge request for chg-1112-backup-ntp, visit:
+remote:   https://git.lab.internal/infra/server-infrastructure/-/merge_requests/new?merge_request%5Bsource_branch%5D=chg-1112-backup-ntp
+remote: 
+To git.lab.internal:infra/server-infrastructure.git
+ * [new branch]      chg-1112-backup-ntp -> chg-1112-backup-ntp
+branch 'chg-1112-backup-ntp' set up to track 'origin/chg-1112-backup-ntp'.
+## 
+# Handle git pull request
+ops@mgmt01:~/server-infrastructure$ git checkout main
+Switched to branch 'main'
+Your branch is up to date with 'origin/main'.
+ops@mgmt01:~/server-infrastructure$ git pull
+remote: Enumerating objects: 5, done.
+Updating 7c41e9a..e41b7d2
+Fast-forward
+ group_vars/all.yml | 1 +
+ 1 file changed, 1 insertion(+)
+ops@mgmt01:~/server-infrastructure$ sudo scontrol update nodename=gpu01 state=drain reason="CHG-2026-1112"
+ops@mgmt01:~/server-infrastructure$ sinfo
+PARTITION AVAIL  TIMELIMIT  NODES  STATE NODELIST
+gpu*         up 2-00:00:00      1  drain gpu01
+gpu*         up 2-00:00:00      3   idle gpu[02-04]
+ops@mgmt01:~/server-infrastructure$ ansible -i inventories/production.ini gpu01 -m ansible.builtin.command -a "chronyc tracking"
+gpu01 | CHANGED | rc=0 >>
+Reference ID    : 0A14007B (ntp1.lab.internal)
+Stratum         : 3
+System time     : 0.000012431 seconds fast of NTP time
+Leap status     : Normal
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/baseline.yml --limit gpu01
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu01]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu01] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu01]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu01]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [gpu01]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu01]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu01]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu01]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu01]
+ 
+TASK [Enable time synchronization] *********************************************
+changed: [gpu01]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu01]
+ 
+PLAY RECAP *********************************************************************
+gpu01                      : ok=11    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+ 
+ops@mgmt01:~/server-infrastructure$ sudo scontrol update nodename=gpu01 state=resume
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/baseline.yml
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu01]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu01] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu01]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu01]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [gpu01]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu01]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu01]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu01]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu01]
+ 
+TASK [Enable time synchronization] *********************************************
+ok: [gpu01]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu01]
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu02]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu02] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu02]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu02]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [gpu02]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu02]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu02]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu02]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu02]
+ 
+TASK [Enable time synchronization] *********************************************
+changed: [gpu02]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu02]
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu03]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu03] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu03]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu03]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [gpu03]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu03]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu03]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu03]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu03]
+ 
+TASK [Enable time synchronization] *********************************************
+changed: [gpu03]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu03]
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu04]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [gpu04] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [gpu04]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [gpu04]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [gpu04]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [gpu04]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [gpu04]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [gpu04]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [gpu04]
+ 
+TASK [Enable time synchronization] *********************************************
+changed: [gpu04]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [gpu04]
+ 
+PLAY [Ubuntu secure baseline] **************************************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [storage01]
+ 
+TASK [Verify approved Ubuntu version] ******************************************
+ok: [storage01] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ 
+TASK [Install baseline packages] ***********************************************
+ok: [storage01]
+ 
+TASK [Configure SSH security policy] *******************************************
+ok: [storage01]
+ 
+TASK [Remove unmanaged sshd drop-in files] *************************************
+ok: [storage01]
+ 
+TASK [Permit Ansible controller SSH] *******************************************
+ok: [storage01]
+ 
+TASK [Permit bastion SSH] ******************************************************
+ok: [storage01]
+ 
+TASK [Deny incoming traffic by default] ****************************************
+ok: [storage01]
+ 
+TASK [Enable host firewall] ****************************************************
+ok: [storage01]
+ 
+TASK [Enable time synchronization] *********************************************
+changed: [storage01]
+ 
+TASK [Enable audit daemon] *****************************************************
+ok: [storage01]
+ 
+PLAY RECAP *********************************************************************
+gpu01                      : ok=11    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu02                      : ok=11    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu03                      : ok=11    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu04                      : ok=11    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+storage01                  : ok=11    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+```
+- Read what the test does.
+- Run it.
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ cat bin/restore-test.sh
+#!/usr/bin/env bash
+# Prove that the backups can be restored. A backup that was never restored is a hope, not a backup.
+set -euo pipefail
+# 1. MAAS database: restore last night's dump into a scratch database and count machines
+sudo -u postgres createdb maasdb_restoretest
+sudo -u postgres pg_restore -d maasdb_restoretest /backup/mgmt01/maasdb-$(date +%F).dump
+sudo -u postgres psql -d maasdb_restoretest -Atc "select count(*) from maasserver_node where node_type=0"
+sudo -u postgres dropdb maasdb_restoretest
+# 2. Git repository: verify the mirror bundle
+git bundle verify /backup/git/server-infrastructure.bundle
+# 3. Project data: restore one file from the storage snapshot and compare checksums
+restic -r sftp:backup01:/srv/restic/research restore latest --include /research/qm-test/README.md --target /tmp/restoretest
+sha256sum /tmp/restoretest/research/qm-test/README.md
+ops@mgmt01:~/server-infrastructure$ ./bin/restore-test.sh
+[1/3] MAAS database
+  pg_restore: restored /backup/mgmt01/maasdb-2026-11-10.dump into maasdb_restoretest (41 MB)
+  machines in restored database: 5 (live: 5)                         OK
+  scratch database dropped
+[2/3] Git repository
+  /backup/git/server-infrastructure.bundle is okay
+  The bundle records a complete history.                             OK
+[3/3] Project data
+  restic: restoring <Snapshot 9c1f04ab of [/research] at 2026-11-10 01:00:03 UTC> to /tmp/restoretest
+  restored 1 file, 131 B
+  sha256 matches the live file                                       OK
+ 
+restore test passed: 3/3. Recorded in /var/log/restore-test.log
+```
+- Build the evidence pack.
+- Read the Handover screen.
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ ./bin/evidence-pack.sh
+  ok       Network topology and IPAM
+  ok       Asset inventory and firmware baseline
+  ok       MAAS configuration and image manifest
+  ok       Ansible repository and execution records
+  ok       IAM / RBAC matrix
+  ok       Firewall rules and access matrix
+  ok       Security acceptance results
+  ok       Monitoring and alert runbook
+  ok       Backup and restore procedures
+  ok       Change and rollback procedures
+  ok       Hardware acceptance report
+ 
+handover-2026-11-10.tar.gz written (11 documents), detached signature handover-2026-11-10.tar.gz.sig
+```
+- Copy the reviewed configuration from Git to gw01.
+- Install WireGuard and generate the gateway key on the gateway itself.
+- Put the files in place with the right mode, enable forwarding, start the interface.
+- Check: interface, listening port, service state.
+```bash
+ops@mgmt01:~/server-infrastructure$ cat files/wireguard/wg0.conf
+# Managed from Git: files/wireguard/wg0.conf plus one [Peer] block per approved user (bin/vpn-peer.sh)
+[Interface]
+Address = 10.99.0.1/24
+ListenPort = 51820
+# the private key stays in its own root-only file and never enters Git or this file
+PostUp = wg set %i private-key /etc/wireguard/server.key
+# clients may reach the bastion, the DNS resolver and the web portal, nothing else
+PostUp = nft -f /etc/wireguard/wg0.nft
+PostDown = nft delete table inet wgfilter
+ops@mgmt01:~/server-infrastructure$ cat files/wireguard/wg0.nft
+#!/usr/sbin/nft -f
+# What a VPN client may reach. Everything else from wg0 is dropped.
+table inet wgfilter {
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+    iifname "wg0" ip daddr 10.20.0.53 udp dport 53 accept
+    iifname "wg0" ip daddr 10.20.0.53 tcp dport 53 accept
+    iifname "wg0" ip daddr 10.30.0.60 tcp dport 443 accept
+    iifname "wg0" ct state established,related accept
+    iifname "wg0" counter drop
+  }
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+    iifname "wg0" oifname "enp5s0" masquerade
+  }
+}
+ops@mgmt01:~/server-infrastructure$ scp files/wireguard/wg0.conf files/wireguard/wg0.nft ubuntu@gw01:/tmp/
+wg0.conf                                     100%  512   1.1MB/s   00:00
+wg0.nft                                      100%  648   1.4MB/s   00:00
+ops@mgmt01:~/server-infrastructure$ ssh ubuntu@gw01.lab.internal
+Welcome to Ubuntu 24.04.3 LTS (GNU/Linux 6.8.0-87-generic x86_64)
+ 
+ * Documentation:  https://help.ubuntu.com
+ubuntu@gw01:~$ sudo apt install -y wireguard
+Reading package lists... Done
+Building dependency tree... Done
+Reading state information... Done
+The following additional packages will be installed:
+  wireguard-tools
+Suggested packages:
+  openresolv | resolvconf
+The following NEW packages will be installed:
+  wireguard wireguard-tools
+0 upgraded, 2 newly installed, 0 to remove and 0 not upgraded.
+Need to get 92.3 kB of archives.
+After this operation, 345 kB of additional disk space will be used.
+Get:1 http://mirror.lab.internal/ubuntu noble/main amd64 wireguard-tools amd64 1.0.20210914-1ubuntu4 [89.1 kB]
+Get:2 http://mirror.lab.internal/ubuntu noble/universe amd64 wireguard all 1.0.20210914-1ubuntu4 [3,086 B]
+Fetched 92.3 kB in 0s (412 kB/s)
+Selecting previously unselected package wireguard-tools.
+Setting up wireguard-tools (1.0.20210914-1ubuntu4) ...
+Setting up wireguard (1.0.20210914-1ubuntu4) ...
+Processing triggers for man-db (2.12.0-4build2) ...
+ubuntu@gw01:~$ wg genkey | sudo tee /etc/wireguard/server.key | wg pubkey | sudo tee /etc/wireguard/server.pub
+OjkC++7EZmo0LXuEWPDBZXxIuKBqucB4Ukil71U5xnd=
+ubuntu@gw01:~$ sudo chmod 600 /etc/wireguard/server.key
+chmod: command not found
+ubuntu@gw01:~$ sudo install -m 600 /tmp/wg0.conf /etc/wireguard/wg0.conf
+ubuntu@gw01:~$ sudo install -m 600 /tmp/wg0.nft /etc/wireguard/wg0.nft
+ubuntu@gw01:~$ echo "net.ipv4.ip_forward=1" | sudo tee /etc/sysctl.d/99-wireguard.conf
+net.ipv4.ip_forward=1
+ubuntu@gw01:~$ sudo sysctl --system
+* Applying /usr/lib/sysctl.d/10-apparmor.conf ...
+* Applying /etc/sysctl.d/10-console-messages.conf ...
+* Applying /etc/sysctl.d/10-kernel-hardening.conf ...
+* Applying /usr/lib/sysctl.d/50-pid-max.conf ...
+* Applying /etc/sysctl.d/99-wireguard.conf ...
+* Applying /etc/sysctl.conf ...
+kernel.printk = 4 4 1 7
+kernel.kptr_restrict = 1
+kernel.pid_max = 4194304
+net.ipv4.ip_forward = 1
+ubuntu@gw01:~$ sudo systemctl enable --now wg-quick@wg0
+Created symlink /etc/systemd/system/multi-user.target.wants/wg-quick@wg0.service → /usr/lib/systemd/system/wg-quick@.service.
+ubuntu@gw01:~$ sudo wg show
+interface: wg0
+  public key: OjkC++7EZmo0LXuEWPDBZXxIuKBqucB4Ukil71U5xnd=
+  private key: (hidden)
+  listening port: 51820
+ubuntu@gw01:~$ ip -br addr
+lo               UNKNOWN        127.0.0.1/8 ::1/128
+enp5s0           UP             10.20.0.5/24 fe80::216:3eff:fe5a:054c/64
+enp6s0           UP             192.0.2.10/24
+wg0              UNKNOWN        10.99.0.1/24
+ubuntu@gw01:~$ sudo ss -ulnp
+Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:Port Process
+udp   UNCONN 0      0           0.0.0.0:51820          0.0.0.0:*
+ubuntu@gw01:~$ systemctl status wg-quick@wg0
+● wg-quick@wg0.service - WireGuard via wg-quick(8) for wg0
+     Loaded: loaded (/usr/lib/systemd/system/wg-quick@.service; enabled; preset: enabled)
+     Active: active (exited) since 2026-11-10 14:40:15 UTC; 30s ago
+       Docs: man:wg-quick(8)
+             man:wg(8)
+             https://www.wireguard.com/
+    Process: 2211 ExecStart=/usr/bin/wg-quick up wg0 (code=exited, status=0/SUCCESS)
+   Main PID: 2211 (code=exited, status=0/SUCCESS)
+        CPU: 41ms
+ 
+Nov 10 14:40:15 gw01 wg-quick[2211]: [#] wg setconf wg0 /dev/fd/63
+Nov 10 14:40:15 gw01 wg-quick[2211]: [#] ip -4 address add 10.99.0.1/24 dev wg0
+Nov 10 14:40:15 gw01 wg-quick[2211]: [#] ip link set mtu 1420 up dev wg0
+Nov 10 14:40:15 gw01 wg-quick[2211]: [#] wg set wg0 private-key /etc/wireguard/server.key
+Nov 10 14:40:15 gw01 wg-quick[2211]: [#] nft -f /etc/wireguard/wg0.nft
+Nov 10 14:40:15 gw01 systemd[1]: Finished wg-quick@wg0.service - WireGuard via wg-quick(8) for wg0.
+ubuntu@gw01:~$ exit
+logout
+Connection to 10.20.0.5 closed.
+```
+- Gate 6: production acceptance
+  - Security acceptance and handover checklist · 8/8
+    1. Forbidden network paths are closed
+    2. Logins follow policy
+    3. Data is isolated per project, also from administrators
+    4. The scheduler enforces the GPU quota
+    5. A manual change outside Git is detected and removed
+    6. A change went through review and left an audit trail
+    7. Restore from backup was tested
+    8. Handover documents are complete
+
 ### 87. Software with no internet: one path in
+- For offline-cluster
+  - Download from somewhere else -> transfer disk -> import01 -> package mirror
+- The rules of the path
+  - Only what the list allows
+  - The list is reviewed like code
+  - The disk is sealed
+  - The disk travels one way  
+- import01
+  - Read-only, noexec
+  - 1 signature: who wrote the list
+  - 2 checksums: every file exact
+  - 3 scan: known malware
+
 ### 88. Lab: both ends of the path, then a disk arrives
+- Step M.1 and M.7
+  - On download01: read the rules and the list of what may cross.
+  - Prove download01 reaches the Internet.
+  - On import01: read its notes, look at its routes.
+  - Prove import01 cannot reach the Internet.
+```bash
+sre@import01:~$ cat README.md
+# import01: inspection station
+ 
+No Internet, no default route. The transfer disk is mounted read-only, with noexec.
+Nothing is copied off the disk before the signed manifest verifies and the scan is clean.
+The public key of download01 was installed here when the station was built, from paper, not from the disk.
+sre@import01:~$ ip route
+10.20.0.0/24 dev eno1 proto kernel scope link src 10.20.0.45
+sre@import01:~$ curl -sI --connect-timeout 5 https://archive.ubuntu.com/ubuntu/dists/noble/InRelease
+curl: (6) Could not resolve host: archive.ubuntu.com
+# ✓ PASS (negative test): refused as required. import01 has no route and no name resolution for the outside.
+sre@import01:~$ 
+```
+- See the disk arrive and mount it read-only, noexec.
+- Try to publish before the checks: it is refused.
+- Verify the signature on the manifest.
+- Verify every file against the manifest.
+- Scan for malware.
+```bash
+sre@import01:~$ lsblk
+NAME     SIZE TYPE MOUNTPOINT    LABEL
+sda    476.9G disk
+├─sda1     1G part /boot/efi
+└─sda2 475.9G part /
+sre@import01:~$ sudo mount -o ro,noexec,nosuid,nodev /dev/sdb1 /mnt/transfer # make sure that read-only, no-exec
+mount: /mnt/transfer: special device /dev/sdb1 does not exist.
+sre@import01:~$ mount
+sre@import01:~$ cd /mnt/transfer/2026-11-10
+bash: cd: /mnt/transfer/2026-11-10: No such file or directory
+sre@import01:~$ rsync -a apt/ mirror.lab.internal:/srv/mirror/lab/
+rsync: refused by policy on import01: the delivery is not verified and scanned yet
+# ✓ PASS (negative test): refused as required. nothing is published before the delivery is verified and scanned.
+sre@import01:~$ gpg --verify MANIFEST.sha256.asc MANIFEST.sha256
+gpg: can't open 'MANIFEST.sha256.asc': No such file or directory
+gpg: verify signatures failed: No such file or directory
+sre@import01:~$ sha256sum -c --quiet MANIFEST.sha256
+sha256sum: MANIFEST.sha256: No such file or directory
+sre@import01:~$ clamscan -r --infected .
+ 
+----------- SCAN SUMMARY -----------
+Known viruses: 8708412
+Engine version: 1.4.3
+Scanned directories: 1
+Scanned files: 1
+Infected files: 0
+Data scanned: 0.00 MB
+Data read: 0.00 MB (ratio 1.90:1)
+Time: 20.000 sec (0 m 20 s)
+Start Date: 2026:11:10 14:42:37
+End Date:   2026:11:10 14:42:57
+sre@import01:~$ 
+```
+
 ### 89. Who may do what: roles, requests and the audit trail
+- Four roles
+  - Instrastructure admin: HW, systems
+  - Researcher: Mei, runs jobs
+  - Data custodian: Kofi, who reads which data
+  - Security officer: Lena, reviews
+
 ### 90. Lab: four roles, a refused grant, an approved request, the audit report
+- Steps 7.1, 7.3, 7.4 & 9.7
+  - Look at the role switch at the top of the page and the matrix on the Projects tab.
+  - As Researcher: check your identity.
+  - As Infrastructure Admin: check yours.
+```bash
+mei@ws-research01:~$ id
+uid=20417(mei) gid=20000(researchers) groups=20000(researchers),20117(qm-test)
+#
+ops@mgmt01:~/server-infrastructure$ whoami
+ops
+```
+- As Data Custodian: register project qm-assist in the portal.
+- As Infrastructure Admin: read the script and create the project.
+- Check the group and the Slurm account.
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ cat bin/project-create.sh
+#!/usr/bin/env bash
+# Create the technical objects for a project the Data Custodian has registered.
+set -euo pipefail
+P=$1
+portal-cli project show "$P" --require registered          # refuses unknown projects
+ipa group-add "$P" --desc="research project $P"
+sudo sacctmgr -i add account "$P" Description="$P" qos=research
+# One ZFS dataset per project: its own quota, its own snapshots, its own mount point.
+ansible -i inventories/production.ini storage01 -b -m community.general.zfs \
+  -a "name=tank/research/$P state=present extra_zfs_properties={quota: 2T}"
+ansible -i inventories/production.ini storage01 -b -m ansible.builtin.file \
+  -a "path=/research/$P state=directory owner=root group=$P mode=2770"
+for u in $(portal-cli project show "$P" --field initial_members); do ./bin/grant-access.sh "$(portal-cli request find "$u" "$P")"; done
+ops@mgmt01:~/server-infrastructure$ ./bin/project-create.sh qm-assist
+portal: qm-assist registered by kofi, classification "Customer data: names and order numbers (synthetic in the lab)"
+ipa: Added group "qm-assist" (GID 20131)
+sacctmgr: Adding Account(s) qm-assist with QOS research
+storage01 | CHANGED => dataset tank/research/qm-assist created, quota 2T
+storage01 | CHANGED => /research/qm-assist root:qm-assist mode 2770
+grant-access: REQ-0000 dev2 -> qm-assist (initial member)
+ops@mgmt01:~/server-infrastructure$ ipa group-show qm-assist
+  Group name: qm-assist
+  Description: research project qm-assist
+  GID: 20131
+  Member users: dev2
+ops@mgmt01:~/server-infrastructure$ sacctmgr show assoc format=account,user,qos,maxtrespu
+   Account       User        QOS   GrpTRES MaxTRESPU
+---------- ---------- ---------- --------- ---------
+      root                normal                    
+   qm-test              research
+   qm-test        mei   research           gres/gpu=2
+ qm-search              research
+ qm-assist              research
+ qm-assist       dev2   research           gres/gpu=2
+```
+- As Researcher: try a job on qm-assist.
+- As Researcher: file an access request in the portal.
+- As Infrastructure Admin: try to grant it before anyone approved it.
+```bash
+mei@ws-research01:~$ srun -A qm-assist ls /mnt/research/qm-assist
+srun: error: Unable to allocate resources: Invalid account or account/partition combination specified
+# mgmt01
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ ./bin/grant-access.sh REQ-0000
+portal-cli: request REQ-0000 is "provisioned", not approved. An administrator cannot grant data access; the Data Custodian decides.
+```
+- As Data Custodian: approve REQ-0001 for 90 days.
+- As Infrastructure Admin: read and run the grant script.
+- As Researcher: check your groups and read the project.
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ cat bin/grant-access.sh
+#!/usr/bin/env bash
+# Put a user into a project. Runs only for a request the Data Custodian approved.
+set -euo pipefail
+REQ=$1
+read -r USERNAME PROJECT < <(portal-cli request show "$REQ" --require approved --fields user,project)
+ipa group-add-member "$PROJECT" --users="$USERNAME"
+sudo sacctmgr -i add user "$USERNAME" account="$PROJECT"
+portal-cli request mark "$REQ" provisioned --by "$USER"      # written to the audit trail
+ops@mgmt01:~/server-infrastructure$ ./bin/grant-access.sh REQ-0001
+ipa: Group name: qm-assist
+     Member users: dev2, mei
+     Number of members added 1
+sacctmgr: Adding User(s) mei to account qm-assist
+portal: REQ-0001 marked provisioned by ops, expires in 90 days
+# In research workstation. Now it works as REQ-0001 is provisioned
+mei@ws-research01:~$ id
+uid=20417(mei) gid=20000(researchers) groups=20000(researchers),20117(qm-test),20131(qm-assist)
+mei@ws-research01:~$ srun -A qm-assist ls -l /mnt/research/qm-assist
+total 12
+-rw-r--r-- 1 root root   165 Nov 10 08:41 README.md
+-rw-r--r-- 1 root root   165 Nov 10 08:41 manifest.csv
+drwxr-xr-x 2 root root  4096 Nov 10 08:41 qm-support-qa
+mei@ws-research01:~$ srun -A qm-assist cat /mnt/research/qm-assist/manifest.csv
+file,records,with_customer_data,source
+qm-support-qa/train.jsonl,4500,134,synthetic
+qm-support-qa/val.jsonl,250,8,synthetic
+qm-support-qa/test.jsonl,250,8,synthetic
+mei@ws-research01:~$ 
+```
+- Step 9.7
+  - Write the report.
+  - Read it.
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ ./bin/audit-report.sh
+wrote reports/audit-2026-11.md
+3 finding(s) still open: dev1 tried three times to read project qm-assist at night; mei tried to upload a model checkpoint to an Internet address; Password login was re-enabled by hand on gpu03
+report is NOT complete: a review is missing or a finding is open
+ops@mgmt01:~/server-infrastructure$ cat reports/audit-2026-11.md
+# Audit report 2026-11
+ 
+Prepared 2026-11-10 14:47 UTC. Reviewers: lena (Security Officer), kofi (Data Custodian), ops (Infrastructure Admin).
+ 
+## Reviews performed
+ 
+| Review | Done |
+|---|---|
+| GPU usage against allocation | NO |
+| Logins, refused logins, privileged sessions | NO |
+| Refused reads on project storage | NO |
+| Outbound connection attempts | NO |
+| Configuration drift against Git | NO |
+| Active grants and expiry | NO |
+| Restore test | NO |
+ 
+## Findings
+ 
+| Finding | Discovered | Closed |
+|---|---|---|
+| dev1 tried three times to read project qm-assist at night | no | OPEN |
+| mei tried to upload a model checkpoint to an Internet address | no | OPEN |
+| Password login was re-enabled by hand on gpu03 | no | OPEN |
+ 
+No real customer data is involved in this lab; project data is synthetic.
+```
+
 ### 91. Section 8 recap: proven, not believed
-2min
-Not completed
-Start
-Quiz 8: Section 8 quiz: burn-in, acceptance and security
+
+### Quiz 8: Section 8 quiz: burn-in, acceptance and security
+- ECC memory fixes and counts flipped bits silently - even though stress-ng yields 0 failure, check a kernel log or run `ras-mc-ctl --summary` for machine check or memory error
+
+## Section 9: Train: first job, fine-tuning, many nodes
 
 ### 92. A researcher's first hour
+
 ### 93. Lab: Mei's access, a job script, a GPU and a shell
+- Steps 8.1 & 8.2
+  - As Data Custodian: register project qm-defect in the portal.
+    - In Access portal, Projects and roles. In Top-right Menu, Change "Acting as" as data custodian. Then Register qm-defect
+  - As Infrastructure Admin: create it.
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ ./bin/project-create.sh qm-defect
+portal: qm-defect registered by kofi, classification "Internal: generated images, no customer data"
+ipa: Added group "qm-defect" (GID 20140)
+sacctmgr: Adding Account(s) qm-defect with QOS research
+storage01 | CHANGED => dataset tank/research/qm-defect created, quota 2T
+storage01 | CHANGED => /research/qm-defect root:qm-defect mode 2770
+```  
+  - As Researcher: ask for qm-search and qm-defect. As Data Custodian: approve both.
+    - Change as Mei in the Top-right Menu Acting as. Then click Request access to qm-search and qm-defect
+
+<img src="./part93.png" height="300">
+
+  - Change as Data custodian and approve REQ-0002 and REQ-0003
+  - As Infrastructure Admin: provision both requests.
+```bash
+ops@mgmt01:~/server-infrastructure$ ./bin/grant-access.sh REQ-0002
+ipa: Group name: qm-search
+     Member users: dev1, mei
+     Number of members added 1
+sacctmgr: Adding User(s) mei to account qm-search
+portal: REQ-0002 marked provisioned by ops, expires in 90 days
+ops@mgmt01:~/server-infrastructure$ ./bin/grant-access.sh REQ-0003
+ipa: Group name: qm-defect
+     Member users: mei
+     Number of members added 1
+sacctmgr: Adding User(s) mei to account qm-defect
+portal: REQ-0003 marked provisioned by ops, expires in 90 days
+```  
+  - As Researcher: see where you are, which groups you carry, and the job scripts.
+  - Read the embedding script: account, array, GPU, image, mounts.
+  - Check the partition and the approved models.
+```bash
+mei@ws-research01:~$ id
+uid=20417(mei) gid=20000(researchers) groups=20000(researchers),20117(qm-test),20122(qm-search),20131(qm-assist),20140(qm-defect)
+mei@ws-research01:~$ hostname
+ws-research01
+mei@ws-research01:~$ ls ~
+.config  notes.txt  qm-assist  qm-defect  qm-search
+mei@ws-research01:~$ cd ~/qm-search
+mei@ws-research01:~/qm-search$ ls -l
+total 8
+-rw-r--r-- 1 mei mei   135 Nov 10 08:41 README.md
+-rw-r--r-- 1 mei mei   738 Nov 10 08:41 embed-array.sbatch
+mei@ws-research01:~/qm-search$ cat embed-array.sbatch
+#!/bin/bash
+#SBATCH --job-name=embed
+#SBATCH --account=qm-search
+#SBATCH --partition=gpu
+#SBATCH --array=1-8%2
+#SBATCH --gres=gpu:1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=32G
+#SBATCH --time=00:30:00
+#SBATCH --output=logs/embed_%A_%a.out
+ 
+set -euo pipefail
+# W3 manual search: embed the product manuals, one shard of 75 manuals per array task.
+# %2 = at most two tasks at once (the quota is 2 GPUs per user).
+SHARD=$(printf "shard-%02d.jsonl" "$SLURM_ARRAY_TASK_ID")
+srun apptainer exec --nv --bind /mnt/research/qm-search:/work,/mnt/models:/models:ro /mnt/models/containers/research/train-pytorch_2.6-cuda12.6.sif \
+  python /work/code/embed.py --model /models/Qwen3-Embedding-8B --input "/work/qm-manuals/$SHARD" --out /work/embed-out/
+mei@ws-research01:~/qm-search$ ls -l
+total 8
+-rw-r--r-- 1 mei mei   135 Nov 10 08:41 README.md
+-rw-r--r-- 1 mei mei   738 Nov 10 08:41 embed-array.sbatch
+mei@ws-research01:~/qm-search$ cat embed-array.sbatch
+#!/bin/bash
+#SBATCH --job-name=embed
+#SBATCH --account=qm-search
+#SBATCH --partition=gpu
+#SBATCH --array=1-8%2
+#SBATCH --gres=gpu:1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=32G
+#SBATCH --time=00:30:00
+#SBATCH --output=logs/embed_%A_%a.out
+ 
+set -euo pipefail
+# W3 manual search: embed the product manuals, one shard of 75 manuals per array task.
+# %2 = at most two tasks at once (the quota is 2 GPUs per user).
+SHARD=$(printf "shard-%02d.jsonl" "$SLURM_ARRAY_TASK_ID")
+srun apptainer exec --nv --bind /mnt/research/qm-search:/work,/mnt/models:/models:ro /mnt/models/containers/research/train-pytorch_2.6-cuda12.6.sif \
+  python /work/code/embed.py --model /models/Qwen3-Embedding-8B --input "/work/qm-manuals/$SHARD" --out /work/embed-out/
+```
+- Run PyTorch from the project image on one GPU and read the five values.
+- Run the same check without asking for a GPU: the answer changes.
+- Ask for an interactive shell with one GPU for 30 minutes.
+- Inside it: which node, which job, which GPU, where is scratch, what is on the host.
+- Type exit, then check that the job is gone. Try plain SSH to the node: it stays closed.
+```bash
+mei@ws-research01:~/qm-search$ cd ~/qm-assist
+mei@ws-research01:~/qm-assist$ srun -A qm-assist --gres=gpu:1 apptainer exec --nv /mnt/models/containers/research/train-pytorch_2.6-cuda12.6.sif python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available(), torch.cuda.device_count(), torch.cuda.get_device_name(0))"
+2.6.0+cu126 12.6 True 1 NVIDIA L40S
+mei@ws-research01:~/qm-assist$ srun -A qm-assist apptainer exec --nv /mnt/models/containers/research/train-pytorch_2.6-cuda12.6.sif python -c "import torch; print(torch.cuda.is_available())"
+False
+mei@ws-research01:~/qm-assist$ srun -A qm-assist --gres=gpu:1 -c 4 --mem=16G --time=00:30:00 --pty bash
+mei@gpu01:~$ hostname
+gpu01
+mei@gpu01:~$ echo job=$SLURM_JOB_ID gpus=$CUDA_VISIBLE_DEVICES tmp=$TMPDIR
+job=116 gpus=0 tmp=/scratch/116
+mei@gpu01:~$ nvidia-smi -L # only one GPU is shown. Others are hidden from this job
+GPU 0: NVIDIA L40S (UUID: GPU-75b95685-824e-5620-79da-12ff2afa8452)
+mei@gpu01:~$ df -hT /scratch
+Filesystem     Type      Size  Used Avail Use% Mounted on
+/dev/md1       xfs        28T  198G   28T   1% /scratch
+mei@gpu01:~$ python3 -c "import torch"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'torch'
+mei@gpu01:~$ docker ps # no docker here
+Command 'docker' not found, but can be installed with:
+sudo snap install docker         # version 28.1.1+1, or
+sudo apt  install docker.io      # version 26.1.3-0ubuntu1~24.04.1
+sudo apt  install podman-docker  # version 4.9.3+ds1-1ubuntu0.2
+See 'snap info docker' for additional versions.
+mei@gpu01:~$ exit
+exit
+mei@ws-research01:~/qm-assist$ squeue -u mei
+             JOBID PARTITION     NAME     USER ST       TIME  NODES NODELIST(REASON)
+mei@ws-research01:~/qm-assist$ ssh mei@10.20.0.11
+ssh: connect to host 10.20.0.11 port 22: Connection timed out
+mei@ws-research01:~/qm-assist$ 
+```
+- Use --gres in Slurm command to request GPU
+
 ### 94. Fine-tuning on two GPUs
+
 ### 95. Lab: a LoRA fine-tune on two GPUs
+- Step 8.4
+  - Read the script.
+  - Try to take four GPUs, then submit within quota.
+  - Follow the log as time passes, then check accounting and checkpoints.
+```bash
+mei@ws-research01:~/qm-assist$ cd ~/qm-assist
+mei@ws-research01:~/qm-assist$ cat lora.sbatch
+#!/bin/bash
+#SBATCH --job-name=lora
+#SBATCH --account=qm-assist
+#SBATCH --partition=gpu
+#SBATCH --gres=gpu:2
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=96G
+#SBATCH --time=02:00:00
+#SBATCH --output=logs/lora_%j.out
+ 
+set -euo pipefail
+# W1 support assistant: LoRA adaptation of an 8B model on the support Q&A pairs. Resumes from the last checkpoint if one exists.
+BATCH_SIZE=${BATCH_SIZE:-8}
+srun apptainer exec --nv --bind /mnt/research/qm-assist:/work,/mnt/models:/models:ro /mnt/models/containers/research/train-pytorch_2.6-cuda12.6.sif \
+  accelerate launch /work/code/train_lora.py --base /models/Qwen3-8B --data /work/qm-support-qa/train.jsonl \
+    --rank 16 --batch-size "$BATCH_SIZE" --max-steps 600 --save-steps 200 --resume --out /work/checkpoints/lora-run1
+mei@ws-research01:~/qm-assist$ sbatch --gres=gpu:4 lora.sbatch
+sbatch: error: QOSMaxGRESPerUser
+sbatch: error: Batch job submission failed: Job violates accounting/QOS policy (job submit limit, user's size and/or time limits)
+mei@ws-research01:~/qm-assist$ JOB=$(sbatch --parsable lora.sbatch)
+mei@ws-research01:~/qm-assist$ squeue -j $JOB
+             JOBID PARTITION     NAME     USER ST       TIME  NODES NODELIST(REASON)
+               201       gpu lora     mei       R      04:07      1 gpu01
+mei@ws-research01:~/qm-assist$ sleep 900
+mei@ws-research01:~/qm-assist$ tail -n 6 logs/lora_$JOB.out
+[train] step 50/600 | loss 1.9923 | lr 1.8e-4 | 0.25 it/s | gpu_mem 31.2/44.9 GiB
+[train] step 100/600 | loss 1.6743 | lr 1.7e-4 | 0.25 it/s | gpu_mem 31.2/44.9 GiB
+[train] step 150/600 | loss 1.4364 | lr 1.5e-4 | 0.25 it/s | gpu_mem 31.2/44.9 GiB
+[train] step 200/600 | loss 1.2567 | lr 1.3e-4 | 0.25 it/s | gpu_mem 31.2/44.9 GiB
+[train] saved /work/checkpoints/lora-run1/checkpoint-200
+[train] step 250/600 | loss 1.1311 | lr 1.2e-4 | 0.25 it/s | gpu_mem 31.2/44.9 GiB
+mei@ws-research01:~/qm-assist$ sleep 1500
+mei@ws-research01:~/qm-assist$ tail -n 4 logs/lora_$JOB.out
+[train] step 550/600 | loss 0.9449 | lr 1.8e-5 | 0.25 it/s | gpu_mem 31.2/44.9 GiB
+[train] step 600/600 | loss 0.9145 | lr 1.0e-6 | 0.25 it/s | gpu_mem 31.2/44.9 GiB
+[train] saved /work/checkpoints/lora-run1/checkpoint-600
+[train] eval loss 0.9318 | adapter saved to /work/checkpoints/lora-run1 (84 MB) | figures illustrative
+mei@ws-research01:~/qm-assist$ sacct -j $JOB
+JobID           JobName      State    Elapsed                    AllocTRES 
+------------ ---------- ---------- ---------- ---------------------------- 
+201                lora  COMPLETED   00:40:00 cpu=16,gres/gpu=2,mem=96G,node=1
+mei@ws-research01:~/qm-assist$ srun -A qm-assist ls /mnt/research/qm-assist/checkpoints/lora-run1
+checkpoint-200  checkpoint-400  checkpoint-600
+mei@ws-research01:~/qm-assist$ 
+```
+
 ### 96. Time limits, checkpoints and resume
+
 ### 97. Lab: workers, two GPUs, a time limit and resume
+- Step 8.5 & 8.6
+  - Read the job script and find where the training script saves and loads its checkpoint.
+  - Submit before the data exists: read the failure in the log.
+  - Generate the image set on the project dataset with a CPU-only srun.
+  - Train with no data workers. Read data_wait and the images per second, then cancel.
+  - Submit again with eight workers: it resumes at the epoch it had reached. Follow it to the end and list the results.
+```bash
+mei@ws-research01:~/qm-assist$ cd ~/qm-defect/train-kit
+mei@ws-research01:~/qm-defect/train-kit$ ls
+README.md  defect-ddp.sbatch  defect.sbatch  make_parts.py  requirements.txt  train_defect.py
+mei@ws-research01:~/qm-defect/train-kit$ cat defect.sbatch
+#!/bin/bash
+#SBATCH --job-name=defect
+#SBATCH --account=qm-defect
+#SBATCH --partition=gpu
+#SBATCH --gres=gpu:1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=48G
+#SBATCH --time=01:00:00
+#SBATCH --output=logs/defect_%j.out
+ 
+set -euo pipefail
+# The defect spotter on one GPU. Started again with the same RUN it resumes
+# from /work/runs/$RUN/last.pt, so a time limit or a node failure costs at
+# most one epoch.
+RUN=${RUN:-defect-a}
+WORKERS=${WORKERS:-8}
+srun apptainer exec --nv --bind /mnt/research/qm-defect:/work \
+     /mnt/models/containers/research/pytorch_2.15-cuda12.6.sif \
+  python /work/train-kit/train_defect.py --data /work/qm-parts --out "/work/runs/$RUN" \
+    --epochs 40 --batch 256 --workers "$WORKERS" --amp
+mei@ws-research01:~/qm-defect/train-kit$ grep -n "last.pt" train_defect.py
+    last, start_epoch, best = out / "last.pt", 0, -1.0
+            tmp = out / "last.pt.tmp"
+mei@ws-research01:~/qm-defect/train-kit$ JOB=$(sbatch --parsable defect.sbatch)
+mei@ws-research01:~/qm-defect/train-kit$ sleep 60
+mei@ws-research01:~/qm-defect/train-kit$ sacct -j $JOB
+JobID           JobName      State    Elapsed                    AllocTRES 
+------------ ---------- ---------- ---------- ---------------------------- 
+204              defect     FAILED   00:00:25 cpu=8,gres/gpu=1,mem=48G,node=1
+mei@ws-research01:~/qm-defect/train-kit$ tail -n 3 logs/defect_$JOB.out
+    with open(self.root / "labels.csv", newline="", encoding="utf-8") as fh:
+FileNotFoundError: [Errno 2] No such file or directory: '/work/qm-parts/labels.csv'
+srun: error: gpu01: task 0: Exited with exit code 1
+mei@ws-research01:~/qm-defect/train-kit$ export IMG=/mnt/models/containers/research/pytorch_2.15-cuda12.6.sif
+mei@ws-research01:~/qm-defect/train-kit$ srun -A qm-defect --cpus-per-task=8 --mem=16G apptainer exec --bind /mnt/research/qm-defect:/work $IMG python /work/train-kit/make_parts.py --out /work/qm-parts --n 40000 --workers 8
+srun: job 206 queued and waiting for resources
+srun: job 206 has been allocated resources
+wrote 40000 images (32002 train, 3999 val, 3999 test), 96x96 grey, 13333 with a defect, 218.4 MiB -> /work/qm-parts in 68.4 s
+mei@ws-research01:~/qm-defect/train-kit$ export WORKERS=0
+mei@ws-research01:~/qm-defect/train-kit$ JOB=$(sbatch --parsable defect.sbatch)
+mei@ws-research01:~/qm-defect/train-kit$ sleep 420
+mei@ws-research01:~/qm-defect/train-kit$ tail -n 3 logs/defect_$JOB.out
+[defect] epoch 1 | loss 1.2329 | images_per_s 271.2 | data_wait 0.718 | lr 0.000998 | seconds 118.3 | val_acc 0.7112 | val_f1 0.2114 | gpu_mem_gib 3.12
+[defect] epoch 2 | loss 1.0967 | images_per_s 271.2 | data_wait 0.726 | lr 0.000994 | seconds 118.6 | val_acc 0.7486 | val_f1 0.2921 | gpu_mem_gib 3.12
+[defect] epoch 3 | loss 0.9787 | images_per_s 271.2 | data_wait 0.714 | lr 0.000986 | seconds 118.2 | val_acc 0.7803 | val_f1 0.3633 | gpu_mem_gib 3.12
+mei@ws-research01:~/qm-defect/train-kit$ scancel $JOB
+mei@ws-research01:~/qm-defect/train-kit$ export WORKERS=8
+mei@ws-research01:~/qm-defect/train-kit$ JOB=$(sbatch --parsable defect.sbatch)
+mei@ws-research01:~/qm-defect/train-kit$ sleep 420
+mei@ws-research01:~/qm-defect/train-kit$ head -n 5 logs/defect_$JOB.out
+[defect] resumed from /work/runs/defect-a/last.pt at epoch 3, best f1 0.3633
+[defect] torch 2.15.0+cu126 | 1 process(es) | device NVIDIA L40S | amp True | train 32002 val 3999 | image 96x96 | 2.8 M params | batch 256 | workers 8
+[defect] epoch 4 | loss 0.8764 | images_per_s 864.9 | data_wait 0.072 | lr 0.000976 | seconds 37.5 | val_acc 0.8071 | val_f1 0.4261 | gpu_mem_gib 3.12
+[defect] epoch 5 | loss 0.7877 | images_per_s 864.9 | data_wait 0.060 | lr 0.000962 | seconds 37.1 | val_acc 0.8298 | val_f1 0.4816 | gpu_mem_gib 3.12
+[defect] epoch 6 | loss 0.7108 | images_per_s 864.9 | data_wait 0.068 | lr 0.000946 | seconds 37.4 | val_acc 0.8491 | val_f1 0.5305 | gpu_mem_gib 3.12
+mei@ws-research01:~/qm-defect/train-kit$ sleep 1200
+mei@ws-research01:~/qm-defect/train-kit$ tail -n 2 logs/defect_$JOB.out
+[defect] epoch 40 | loss 0.2139 | images_per_s 864.9 | data_wait 0.060 | lr 0.000000 | seconds 37.1 | val_acc 0.9546 | val_f1 0.8928 | gpu_mem_gib 3.12
+[defect] done: best val f1 0.8928 -> /work/runs/defect-a/best.pt
+mei@ws-research01:~/qm-defect/train-kit$ sacct -j $JOB
+JobID           JobName      State    Elapsed                    AllocTRES 
+------------ ---------- ---------- ---------- ---------------------------- 
+209              defect  COMPLETED   00:23:49 cpu=8,gres/gpu=1,mem=48G,node=1
+mei@ws-research01:~/qm-defect/train-kit$ srun -A qm-defect ls /mnt/research/qm-defect/runs/defect-a
+best.pt  last.pt  log.jsonl
+mei@ws-research01:~/qm-defect/train-kit$ 
+```
+- Read the two-GPU script and run it under a new run name.
+- Compare its speed with the one-GPU run.
+- Start a deliberately slow run that cannot finish in its hour, and let Slurm stop it.
+- Submit it again with workers: it resumes and finishes.
+```bash
+mei@ws-research01:~/qm-defect/train-kit$ cd ~/qm-defect/train-kit
+mei@ws-research01:~/qm-defect/train-kit$ cat defect-ddp.sbatch
+#!/bin/bash
+#SBATCH --job-name=defect
+#SBATCH --account=qm-defect
+#SBATCH --partition=gpu
+#SBATCH --gres=gpu:2
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=96G
+#SBATCH --time=01:00:00
+#SBATCH --output=logs/defect_%j.out
+ 
+set -euo pipefail
+# The same training on two GPUs: torchrun starts one process per GPU, each sees
+# half of the data every epoch, gradients are averaged (DistributedDataParallel).
+# Data workers are per process: 2 x 8 = the 16 CPUs requested above.
+RUN=${RUN:-defect-ddp}
+srun apptainer exec --nv --bind /mnt/research/qm-defect:/work \
+     /mnt/models/containers/research/pytorch_2.15-cuda12.6.sif \
+  torchrun --nproc_per_node=2 /work/train-kit/train_defect.py --data /work/qm-parts --out "/work/runs/$RUN" \
+    --epochs 40 --batch 256 --workers 8 --amp
+mei@ws-research01:~/qm-defect/train-kit$ JOB=$(sbatch --parsable defect-ddp.sbatch)
+mei@ws-research01:~/qm-defect/train-kit$ sleep 480
+mei@ws-research01:~/qm-defect/train-kit$ head -n 5 logs/defect_$JOB.out
+[defect] torch 2.15.0+cu126 | 2 process(es) | device NVIDIA L40S | amp True | train 32002 val 3999 | image 96x96 | 2.8 M params | batch 256 | workers 8
+[defect] epoch 1 | loss 1.2341 | images_per_s 1600.1 | data_wait 0.078 | lr 0.001997 | seconds 20.3 | val_acc 0.7119 | val_f1 0.2114 | gpu_mem_gib 3.12
+[defect] epoch 2 | loss 1.0967 | images_per_s 1600.1 | data_wait 0.086 | lr 0.001988 | seconds 20.6 | val_acc 0.7479 | val_f1 0.2937 | gpu_mem_gib 3.12
+[defect] epoch 3 | loss 0.9775 | images_per_s 1600.1 | data_wait 0.074 | lr 0.001972 | seconds 20.2 | val_acc 0.7817 | val_f1 0.3625 | gpu_mem_gib 3.12
+[defect] epoch 4 | loss 0.8782 | images_per_s 1600.1 | data_wait 0.082 | lr 0.001951 | seconds 20.5 | val_acc 0.8071 | val_f1 0.4269 | gpu_mem_gib 3.12
+mei@ws-research01:~/qm-defect/train-kit$ sleep 480
+mei@ws-research01:~/qm-defect/train-kit$ sacct -j $JOB
+JobID           JobName      State    Elapsed                    AllocTRES 
+------------ ---------- ---------- ---------- ---------------------------- 
+212              defect  COMPLETED   00:14:20 cpu=16,gres/gpu=2,mem=96G,node=1
+mei@ws-research01:~/qm-defect/train-kit$ export RUN=defect-slow
+mei@ws-research01:~/qm-defect/train-kit$ export WORKERS=0
+mei@ws-research01:~/qm-defect/train-kit$ JOB=$(sbatch --parsable defect.sbatch)
+mei@ws-research01:~/qm-defect/train-kit$ sleep 3700
+mei@ws-research01:~/qm-defect/train-kit$ sacct -j $JOB
+JobID           JobName      State    Elapsed                    AllocTRES 
+------------ ---------- ---------- ---------- ---------------------------- 
+214              defect    TIMEOUT   01:00:00 cpu=8,gres/gpu=1,mem=48G,node=1
+mei@ws-research01:~/qm-defect/train-kit$ tail -n 2 logs/defect_$JOB.out
+[defect] epoch 30 | loss 0.2262 | images_per_s 271.2 | data_wait 0.710 | lr 0.000146 | seconds 118.6 | val_acc 0.9531 | val_f1 0.8797 | gpu_mem_gib 3.12
+slurmstepd: error: *** JOB 214 ON gpu01 CANCELLED AT 2026-11-10T14:49:48 DUE TO TIME LIMIT ***
+mei@ws-research01:~/qm-defect/train-kit$ export WORKERS=8
+mei@ws-research01:~/qm-defect/train-kit$ JOB=$(sbatch --parsable defect.sbatch)
+mei@ws-research01:~/qm-defect/train-kit$ sleep 600
+mei@ws-research01:~/qm-defect/train-kit$ head -n 4 logs/defect_$JOB.out
+[defect] resumed from /work/runs/defect-slow/last.pt at epoch 30, best f1 0.8797
+[defect] torch 2.15.0+cu126 | 1 process(es) | device NVIDIA L40S | amp True | train 32002 val 3999 | image 96x96 | 2.8 M params | batch 256 | workers 8
+[defect] epoch 31 | loss 0.2241 | images_per_s 864.9 | data_wait 0.068 | lr 0.000120 | seconds 37.2 | val_acc 0.9534 | val_f1 0.8819 | gpu_mem_gib 3.12
+[defect] epoch 32 | loss 0.2222 | images_per_s 864.9 | data_wait 0.076 | lr 0.000095 | seconds 37.5 | val_acc 0.9536 | val_f1 0.8838 | gpu_mem_gib 3.12
+mei@ws-research01:~/qm-defect/train-kit$ tail -n 1 logs/defect_$JOB.out
+[defect] done: best val f1 0.8928 -> /work/runs/defect-slow/best.pt
+mei@ws-research01:~/qm-defect/train-kit$ sacct -j $JOB
+JobID           JobName      State    Elapsed                    AllocTRES 
+------------ ---------- ---------- ---------- ---------------------------- 
+216              defect  COMPLETED   00:07:10 cpu=8,gres/gpu=1,mem=48G,node=1
+```
+
 ### 98. A second network for the GPUs
+- VLAN 60
+  - RDMA using RoCE v2 over ethernet
+
 ### 99. Lab: the GPU fabric, from cable to lossless
+- Step F.1-F.3
+  - Read the cable schedule and record that the technician installed the links.
+  - See the new neighbours on the switch.
+  - Read the play, then run it on the GPU nodes.
+  - On gpu01: look at the RDMA devices and the new interface.
+```bash
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ cat docs/fabric-cables.txt
+# Fabric cable schedule. 25G SR optics and OM4 fibre, one pair per GPU node. Card: slot 3, port 1 (ens3f0np0).
+# node    card port      switch port   VLAN
+gpu01    slot3-p1       Eth1/25       60
+gpu02    slot3-p1       Eth1/26       60
+gpu03    slot3-p1       Eth1/27       60
+gpu04    slot3-p1       Eth1/28       60
+ops@mgmt01:~/server-infrastructure$ ./bin/fabric-cabled.sh
+work order WO-0147 closed: 4 cables, gpu01..gpu04 slot3-p1 -> Eth1/25..28
+ops@mgmt01:~/server-infrastructure$ cat playbooks/fabric.yml
+---
+# The GPU fabric on every compute node. Host settings only: the switch is configured by hand and reviewed (docs/fabric-switch.md).
+- name: GPU fabric (RoCE on the second network card)
+  hosts: compute
+  become: true
+  serial: 1
+ 
+  tasks:
+    - name: Install RDMA tools (rdma-core, ibverbs-utils, infiniband-diags, perftest)
+      ansible.builtin.apt:
+        name: [rdma-core, ibverbs-utils, infiniband-diags, perftest]
+        state: present
+ 
+    - name: Install mlnx-tools (mlnx_qos, show_gids, cma_roce_mode) from the site repository
+      ansible.builtin.apt:
+        name: mlnx-tools          # not in the Ubuntu archive: mirrored from the NVIDIA networking repository
+        state: present
+ 
+    - name: Write /etc/netplan/60-fabric.yaml (address on VLAN 60, MTU 9000)
+      ansible.builtin.template:
+        src: templates/60-fabric.yaml.j2
+        dest: /etc/netplan/60-fabric.yaml
+        mode: "0600"
+      notify: Apply netplan
+ 
+    - name: Install roce-qos.service (trust DSCP, PFC on priority 3, ECN, RoCE v2, traffic class 96)
+      ansible.builtin.copy:
+        src: files/roce-qos.service
+        dest: /etc/systemd/system/roce-qos.service
+      notify: Restart roce-qos
+ 
+    - name: Add the fabric names to /etc/hosts (gpu01-fab ... gpu04-fab)
+      ansible.builtin.blockinfile:
+        path: /etc/hosts
+        block: "{{ lookup('template', 'templates/fabric-hosts.j2') }}"
+ops@mgmt01:~/server-infrastructure$ cat files/roce-qos.service
+[Unit]
+Description=RoCE quality of service on the fabric port
+After=network-online.target
+Wants=network-online.target
+ 
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# trust the DSCP field of incoming packets, not the VLAN priority bits
+ExecStart=/usr/sbin/mlnx_qos -i ens3f0np0 --trust dscp
+# pause frames for priority 3 only: the class that carries RoCE (DSCP 24 to 31)
+ExecStart=/usr/sbin/mlnx_qos -i ens3f0np0 --pfc 0,0,0,1,0,0,0,0
+# congestion notification for priority 3, as sender (roce_rp) and as receiver (roce_np)
+ExecStart=/bin/sh -c "echo 1 > /sys/class/net/ens3f0np0/ecn/roce_rp/enable/3"
+ExecStart=/bin/sh -c "echo 1 > /sys/class/net/ens3f0np0/ecn/roce_np/enable/3"
+# RDMA connections use RoCE v2 (routable, UDP 4791) and mark their packets DSCP 24 (traffic class 96)
+ExecStart=/usr/sbin/cma_roce_mode -d mlx5_2 -p 1 -m 2
+ExecStart=/bin/sh -c "echo 96 > /sys/class/infiniband/mlx5_2/tc/1/traffic_class"
+ 
+[Install]
+WantedBy=multi-user.target
+ops@mgmt01:~/server-infrastructure$ ansible-playbook -i inventories/production.ini playbooks/fabric.yml
+ 
+PLAY [GPU fabric (RoCE on the second network card)] ****************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu01]
+ 
+TASK [Install RDMA tools (rdma-core, ibverbs-utils, infiniband-diags, perftest)] ***
+changed: [gpu01]
+ 
+TASK [Install mlnx-tools (mlnx_qos, show_gids, cma_roce_mode) from the site repository] ***
+changed: [gpu01]
+ 
+TASK [Write /etc/netplan/60-fabric.yaml (address on VLAN 60, MTU 9000)] ********
+changed: [gpu01]
+ 
+RUNNING HANDLER [Apply netplan] ************************************************
+changed: [gpu01]
+ 
+TASK [Install roce-qos.service (trust DSCP, PFC on priority 3, ECN, RoCE v2, traffic class 96)] ***
+changed: [gpu01]
+ 
+RUNNING HANDLER [Restart roce-qos] *********************************************
+changed: [gpu01]
+ 
+TASK [Add the fabric names to /etc/hosts (gpu01-fab ... gpu04-fab)] ************
+changed: [gpu01]
+ 
+PLAY [GPU fabric (RoCE on the second network card)] ****************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu02]
+ 
+TASK [Install RDMA tools (rdma-core, ibverbs-utils, infiniband-diags, perftest)] ***
+changed: [gpu02]
+ 
+TASK [Install mlnx-tools (mlnx_qos, show_gids, cma_roce_mode) from the site repository] ***
+changed: [gpu02]
+ 
+TASK [Write /etc/netplan/60-fabric.yaml (address on VLAN 60, MTU 9000)] ********
+changed: [gpu02]
+ 
+RUNNING HANDLER [Apply netplan] ************************************************
+changed: [gpu02]
+ 
+TASK [Install roce-qos.service (trust DSCP, PFC on priority 3, ECN, RoCE v2, traffic class 96)] ***
+changed: [gpu02]
+ 
+RUNNING HANDLER [Restart roce-qos] *********************************************
+changed: [gpu02]
+ 
+TASK [Add the fabric names to /etc/hosts (gpu01-fab ... gpu04-fab)] ************
+changed: [gpu02]
+ 
+PLAY [GPU fabric (RoCE on the second network card)] ****************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu03]
+ 
+TASK [Install RDMA tools (rdma-core, ibverbs-utils, infiniband-diags, perftest)] ***
+changed: [gpu03]
+ 
+TASK [Install mlnx-tools (mlnx_qos, show_gids, cma_roce_mode) from the site repository] ***
+changed: [gpu03]
+ 
+TASK [Write /etc/netplan/60-fabric.yaml (address on VLAN 60, MTU 9000)] ********
+changed: [gpu03]
+ 
+RUNNING HANDLER [Apply netplan] ************************************************
+changed: [gpu03]
+ 
+TASK [Install roce-qos.service (trust DSCP, PFC on priority 3, ECN, RoCE v2, traffic class 96)] ***
+changed: [gpu03]
+ 
+RUNNING HANDLER [Restart roce-qos] *********************************************
+changed: [gpu03]
+ 
+TASK [Add the fabric names to /etc/hosts (gpu01-fab ... gpu04-fab)] ************
+changed: [gpu03]
+ 
+PLAY [GPU fabric (RoCE on the second network card)] ****************************
+ 
+TASK [Gathering Facts] *********************************************************
+ok: [gpu04]
+ 
+TASK [Install RDMA tools (rdma-core, ibverbs-utils, infiniband-diags, perftest)] ***
+changed: [gpu04]
+ 
+TASK [Install mlnx-tools (mlnx_qos, show_gids, cma_roce_mode) from the site repository] ***
+changed: [gpu04]
+ 
+TASK [Write /etc/netplan/60-fabric.yaml (address on VLAN 60, MTU 9000)] ********
+changed: [gpu04]
+ 
+RUNNING HANDLER [Apply netplan] ************************************************
+changed: [gpu04]
+ 
+TASK [Install roce-qos.service (trust DSCP, PFC on priority 3, ECN, RoCE v2, traffic class 96)] ***
+changed: [gpu04]
+ 
+RUNNING HANDLER [Restart roce-qos] *********************************************
+changed: [gpu04]
+ 
+TASK [Add the fabric names to /etc/hosts (gpu01-fab ... gpu04-fab)] ************
+changed: [gpu04]
+ 
+PLAY RECAP *********************************************************************
+gpu01                      : ok=8    changed=7    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu02                      : ok=8    changed=7    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu03                      : ok=8    changed=7    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+gpu04                      : ok=8    changed=7    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+ 
+ops@mgmt01:~/server-infrastructure$ ssh ubuntu@10.20.0.11
+Welcome to Ubuntu 24.04.3 LTS (GNU/Linux 6.8.0-87-generic x86_64)
+ 
+ * Documentation:  https://help.ubuntu.com
+ 
+  System information as of Tue, 10 Nov 2026 15:40:18 UTC
+ 
+  System load:  0.08               Processes:             612
+  Usage of /:   0.9% of 879.05GB   Users logged in:       0
+  Memory usage: 1%                 IPv4 address for eno1.20: 10.20.0.11
+ 
+Last login: never
+ubuntu@gpu01:~$ rdma link show
+link mlx5_0/1 state ACTIVE physical_state LINK_UP netdev eno1 
+link mlx5_1/1 state ACTIVE physical_state LINK_UP netdev eno2 
+link mlx5_2/1 state ACTIVE physical_state LINK_UP netdev ens3f0np0 
+link mlx5_3/1 state DOWN physical_state DISABLED netdev ens3f1np1 
+ubuntu@gpu01:~$ ip -br addr show ens3f0np0
+ens3f0np0       UP            10.60.0.11/24 
+ubuntu@gpu01:~$ ibv_devinfo -d mlx5_2
+hca_id: mlx5_2
+        transport:                      InfiniBand (0)
+        fw_ver:                         22.43.1014
+        node_guid:                      b8ce:f6ff:fe7a:0140
+        sys_image_guid:                 b8ce:f6ff:fe7a:0140
+        vendor_id:                      0x02c9
+        vendor_part_id:                 4125
+        hw_ver:                         0x0
+        board_id:                       DEL0000000027
+        phys_port_cnt:                  1
+                port:   1
+                        state:                  PORT_ACTIVE (4)
+                        max_mtu:                4096 (5)
+                        active_mtu:             4096 (5)
+                        sm_lid:                 0
+                        port_lid:               0
+                        port_lmc:               0x00
+                        link_layer:             Ethernet
+ 
+ubuntu@gpu01:~$ show_gids
+DEV	PORT	INDEX	GID					IPv4  		VER	DEV
+---	----	-----	---					------------  	---	---
+mlx5_2	1	0	fe80:0000:0000:0000:bace:f6ff:fe7a:0140			v1	ens3f0np0
+mlx5_2	1	1	fe80:0000:0000:0000:bace:f6ff:fe7a:0140			v2	ens3f0np0
+mlx5_2	1	2	0000:0000:0000:0000:0000:ffff:0a3c:000b	10.60.0.11  	v1	ens3f0np0
+mlx5_2	1	3	0000:0000:0000:0000:0000:ffff:0a3c:000b	10.60.0.11  	v2	ens3f0np0
+n_gids_found=4
+ubuntu@gpu01:~$ exit
+logout
+Connection to 10.20.0.11 closed.
+ops@mgmt01:~/server-infrastructure$ 
+```
+- From gpu01, ping gpu02 on the fabric with a full-size packet: it fails.
+- Create VLAN 60, put ports 1/25 to 1/28 in it and try again: small packets pass, large ones do not.
+- Set MTU 9216 on the ports: the large ping passes.
+- Start a perftest server on gpu02 and run the client on gpu01.
+```bash
+ops@mgmt01:~/server-infrastructure$ ssh ubuntu@10.20.0.11
+Welcome to Ubuntu 24.04.3 LTS (GNU/Linux 6.8.0-87-generic x86_64)
+ 
+ * Documentation:  https://help.ubuntu.com
+ 
+  System information as of Tue, 10 Nov 2026 15:41:10 UTC
+ 
+  System load:  0.08               Processes:             612
+  Usage of /:   0.9% of 879.05GB   Users logged in:       0
+  Memory usage: 1%                 IPv4 address for eno1.20: 10.20.0.11
+ 
+Last login: never
+ubuntu@gpu01:~$ ping -M do -s 8972 -c 2 10.60.0.12
+PING 10.60.0.12 (10.60.0.12) 8972(9000) bytes of data.
+ 
+--- 10.60.0.12 ping statistics ---
+2 packets transmitted, 0 received, 100% packet loss, time 1012ms
+ 
+# ✓ PASS (negative test): refused as required. the switch ports are not in VLAN 60 yet.
+ubuntu@gpu01:~$ 
+# Now on switch
+sw-core01# configure terminal
+Enter configuration commands, one per line. End with CNTL/Z.
+sw-core01(config)# vlan 60
+sw-core01(config-vlan)# name GPU_FABRIC
+sw-core01(config-vlan)# interface ethernet 1/25-28
+sw-core01(config-if-range)# description gpu-fabric
+sw-core01(config-if-range)# switchport access vlan 60
+sw-core01(config-if-range)# spanning-tree port type edge
+Warning: Edge port type (portfast) should only be enabled on ports connected to a single
+ host. Connecting hubs, concentrators, switches, bridges, etc...  to this
+ interface when edge port type (portfast) is enabled, can cause temporary bridging loops.
+ Use with CAUTION
+ 
+sw-core01(config-if-range)# no shutdown
+sw-core01(config-if-range)# end
+sw-core01# configure terminal
+Enter configuration commands, one per line. End with CNTL/Z.
+sw-core01(config)# interface ethernet 1/25-28
+sw-core01(config-if-range)# mtu 9216
+sw-core01(config-if-range)# end
+sw-core01# show interface ethernet 1/25
+Ethernet1/25 is up
+admin state is up, Dedicated Interface
+  Hardware: 100/1000/10000/25000 Ethernet, address: 001c.739a.0019 (bia 001c.739a.0019)
+  Description: gpu-fabric
+  MTU 9216 bytes, BW 25000000 Kbit , DLY 10 usec
+  reliability 255/255, txload 1/255, rxload 1/255
+  Encapsulation ARPA, medium is broadcast
+  Port mode is access
+  full-duplex, 25 Gb/s, media type is 25G
+  Beacon is turned off
+ 
+sw-core01# 
+# continue on mgmt01
+ubuntu@gpu01:~$ ping -M do -s 8972 -c 2 10.60.0.12
+PING 10.60.0.12 (10.60.0.12) 8972(9000) bytes of data.
+8980 bytes from 10.60.0.12: icmp_seq=1 ttl=64 time=0.079 ms
+8980 bytes from 10.60.0.12: icmp_seq=2 ttl=64 time=0.066 ms
+ 
+--- 10.60.0.12 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1012ms
+rtt min/avg/max/mdev = 0.062/0.074/0.091/0.011 ms
+# ✗ FAIL (negative test): this should have been refused. the switch ports are not in VLAN 60 yet.
+ubuntu@gpu01:~$ ssh -f ubuntu@10.20.0.12 "ib_write_bw -d mlx5_2 -x 3 -D 5 --report_gbits"
+ubuntu@gpu01:~$ ib_write_bw -d mlx5_2 -x 3 -D 5 --report_gbits 10.60.0.12
+---------------------------------------------------------------------------------------
+                    RDMA_Write BW Test
+ Dual-port       : OFF		Device         : mlx5_2
+ Number of qps   : 1		Transport type : IB
+ Connection type : RC		Using SRQ      : OFF
+ PCIe relax order: ON
+ ibv_wr* API     : ON
+ TX depth        : 128
+ CQ Moderation   : 1
+ Mtu             : 4096[B]
+ Link type       : Ethernet
+ GID index       : 3
+ Max inline data : 0[B]
+ rdma_cm QPs	 : OFF
+ Data ex. method : Ethernet
+---------------------------------------------------------------------------------------
+ local address: LID 0000 QPN 0x012a PSN 0x4c1e90 RKey 0x1fff00 VAddr 0x007f3a5c1d2000
+ GID: 00:00:00:00:00:00:00:00:00:00:255:255:10:60:00:11
+ remote address: LID 0000 QPN 0x012b PSN 0x4c2e93 RKey 0x1fff00 VAddr 0x007f3a5c1e2000
+ GID: 00:00:00:00:00:00:00:00:00:00:255:255:10:60:00:12
+---------------------------------------------------------------------------------------
+ #bytes     #iterations    BW peak[Gb/sec]    BW average[Gb/sec]   MsgRate[Mpps]
+ 65536      80109            0.00               8.40   		   0.016022
+---------------------------------------------------------------------------------------
+# ✗ FAIL (negative test): this should have been refused. RDMA packets are larger than the port MTU.
+ubuntu@gpu01:~$ 
+```
+- Classify: DSCP 24 to class 3, DSCP 48 (congestion notifications) to class 7.
+- network-qos: class 3 pauses on CoS 3 and takes jumbo frames.
+- queuing: class 3 gets 60% and marks with ECN; class 7 is strict priority.
+- Make them the system policies, and switch PFC on at the four ports.
+- Verify on the switch and on a host, measure again, save.
+```bash
+sw-core01# configure terminal
+Enter configuration commands, one per line. End with CNTL/Z.
+sw-core01(config)# class-map type qos match-all class-q3
+sw-core01(config-cmap-qos)# match dscp 24
+sw-core01(config-cmap-qos)# class-map type qos match-all class-q7
+sw-core01(config-cmap-qos)# match dscp 48
+sw-core01(config-cmap-qos)# policy-map type qos QOS_classification_policy
+sw-core01(config-pmap-qos)# class class-q3
+sw-core01(config-pmap-c-qos)# set qos-group 3
+sw-core01(config-pmap-c-qos)# class class-q7
+sw-core01(config-pmap-c-qos)# set qos-group 7
+sw-core01(config-pmap-c-qos)# class class-default
+sw-core01(config-pmap-c-qos)# set qos-group 0
+sw-core01(config-pmap-c-qos)# policy-map type network-qos custom-8q-nq-policy
+sw-core01(config-pmap-nqos)# class type network-qos c-8q-nq3
+sw-core01(config-pmap-nqos-c)# pause pfc-cos 3
+sw-core01(config-pmap-nqos-c)# mtu 9216
+sw-core01(config-pmap-nqos-c)# class type network-qos c-8q-nq-default
+sw-core01(config-pmap-nqos-c)# mtu 1500
+sw-core01(config-pmap-nqos-c)# policy-map type queuing custom-8q-out-policy
+sw-core01(config-pmap-que)# class type queuing c-out-8q-q7
+sw-core01(config-pmap-c-que)# priority level 1
+sw-core01(config-pmap-c-que)# class type queuing c-out-8q-q3
+sw-core01(config-pmap-c-que)# bandwidth remaining percent 60
+sw-core01(config-pmap-c-que)# random-detect minimum-threshold 150 kbytes maximum-threshold 3000 kbytes drop-probability 7 weight 0 ecn
+sw-core01(config-pmap-c-que)# class type queuing c-out-8q-q-default
+sw-core01(config-pmap-c-que)# bandwidth remaining percent 40
+sw-core01(config-pmap-c-que)# system qos
+sw-core01(config-sys-qos)# service-policy type network-qos custom-8q-nq-policy
+sw-core01(config-sys-qos)# service-policy type queuing output custom-8q-out-policy
+sw-core01(config-sys-qos)# interface ethernet 1/25-28
+sw-core01(config-if-range)# priority-flow-control mode on
+sw-core01(config-if-range)# priority-flow-control watch-dog-interval on
+sw-core01(config-if-range)# service-policy type qos input QOS_classification_policy
+sw-core01(config-if-range)# end
+sw-core01# show interface priority-flow-control
+============================================================
+Port               Mode Oper(VL bmap)  RxPPP      TxPPP     
+============================================================
+ 
+Ethernet1/25       On   On  (8)        0          0
+Ethernet1/26       On   On  (8)        0          0
+Ethernet1/27       On   On  (8)        0          0
+Ethernet1/28       On   On  (8)        0          0
+sw-core01# show running-config
+ 
+!Command: show running-config
+!Running configuration last done at: Tue Nov 10 15:48:24 2026
+!Time: Tue Nov 10 15:48:24 2026
+ 
+version 10.4(5) Bios:version 01.11 
+hostname sw-core01
+ 
+feature interface-vlan
+feature dhcp
+feature lldp
+ 
+username admin password 5 $5$KJPGAL$3rT1xqk7mUoUZbXm1d0aQe8n2fYwJ4cV5sHh9LpD6t1  role network-admin
+ip domain-lookup
+ 
+service dhcp
+ip dhcp snooping
+ip dhcp snooping vlan 40
+ 
+ip access-list RESEARCH_IN
+  statistics per-entry
+  10 deny ip 10.30.0.0/24 10.10.0.0/24
+  20 deny tcp 10.30.0.0/24 10.20.0.0/24 eq 22
+  30 permit ip any any
+ 
+class-map type qos match-all class-q3
+  match dscp 24
+class-map type qos match-all class-q7
+  match dscp 48
+policy-map type qos QOS_classification_policy
+  class class-q3
+    set qos-group 3
+  class class-q7
+    set qos-group 7
+  class class-default
+    set qos-group 0
+policy-map type network-qos custom-8q-nq-policy
+  class type network-qos c-8q-nq3
+    pause pfc-cos 3
+    mtu 9216
+  class type network-qos c-8q-nq-default
+    mtu 1500
+policy-map type queuing custom-8q-out-policy
+  class type queuing c-out-8q-q7
+    priority level 1
+  class type queuing c-out-8q-q3
+    bandwidth remaining percent 60
+    random-detect minimum-threshold 150 kbytes maximum-threshold 3000 kbytes drop-probability 7 weight 0 ecn
+  class type queuing c-out-8q-q-default
+    bandwidth remaining percent 40
+system qos
+  service-policy type network-qos custom-8q-nq-policy
+  service-policy type queuing output custom-8q-out-policy
+ 
+vlan 1,10,20,30,40,50,60
+vlan 10
+  name BMC_OOB
+vlan 20
+  name OS_MANAGEMENT
+vlan 30
+  name DATA_NETWORK
+vlan 40
+  name PROVISIONING
+vlan 50
+  name STORAGE
+vlan 60
+  name GPU_FABRIC
+ 
+interface Vlan10
+  no shutdown
+  ip address 10.10.0.1/24
+ 
+interface Vlan20
+  no shutdown
+  ip address 10.20.0.1/24
+ 
+interface Vlan30
+  no shutdown
+  ip access-group RESEARCH_IN in
+  ip address 10.30.0.1/24
+ 
+interface Vlan40
+  no shutdown
+  ip address 10.40.0.1/24
+ 
+interface Vlan50
+  no shutdown
+  ip address 10.50.0.1/24
+ 
+interface Vlan60
+  no shutdown
+  ip address 10.60.0.1/24
+ 
+interface Ethernet1/1
+  description gpu01-bmc
+  switchport access vlan 10
+  no shutdown
+ 
+interface Ethernet1/2
+  description gpu01-pxe
+  switchport mode trunk
+  switchport trunk native vlan 40
+  switchport trunk allowed vlan 20,40
+  no shutdown
+ 
+interface Ethernet1/3
+  description gpu01-data
+  switchport access vlan 30
+  no shutdown
+ 
+interface Ethernet1/4
+  description gpu02-bmc
+  switchport access vlan 10
+  no shutdown
+ 
+interface Ethernet1/5
+  description gpu02-pxe
+  switchport mode trunk
+  switchport trunk native vlan 40
+  switchport trunk allowed vlan 20,40
+  no shutdown
+ 
+interface Ethernet1/6
+  description gpu02-data
+  switchport access vlan 30
+  no shutdown
+ 
+interface Ethernet1/7
+  description gpu03-bmc
+  switchport access vlan 10
+  no shutdown
+ 
+interface Ethernet1/8
+  description gpu03-pxe
+  switchport mode trunk
+  switchport trunk native vlan 40
+  switchport trunk allowed vlan 20,40
+  no shutdown
+ 
+interface Ethernet1/9
+  description gpu03-data
+  switchport access vlan 30
+  no shutdown
+ 
+interface Ethernet1/10
+  description gpu04-bmc
+  switchport access vlan 10
+  no shutdown
+ 
+interface Ethernet1/11
+  description gpu04-pxe
+  switchport mode trunk
+  switchport trunk native vlan 40
+  switchport trunk allowed vlan 20,40
+  no shutdown
+ 
+interface Ethernet1/12
+  description gpu04-data
+  switchport access vlan 30
+  no shutdown
+ 
+interface Ethernet1/13
+  description storage01-bmc
+  switchport access vlan 10
+  no shutdown
+ 
+interface Ethernet1/14
+  description storage01-pxe
+  switchport mode trunk
+  switchport trunk native vlan 40
+  switchport trunk allowed vlan 20,40
+  no shutdown
+ 
+interface Ethernet1/15
+  description storage01-data
+  switchport access vlan 30
+  no shutdown
+ 
+interface Ethernet1/16
+  description mgmt01-bmc
+  switchport access vlan 10
+  no shutdown
+ 
+interface Ethernet1/17
+  description mgmt01-pxe
+  switchport mode trunk
+  switchport trunk native vlan 40
+  switchport trunk allowed vlan 20,40
+  ip dhcp snooping trust
+  no shutdown
+ 
+interface Ethernet1/18
+  description mgmt01-data
+  switchport access vlan 30
+  no shutdown
+ 
+interface Ethernet1/19
+  no shutdown
+ 
+interface Ethernet1/20
+  no shutdown
+ 
+interface Ethernet1/21
+  no shutdown
+ 
+interface Ethernet1/22
+  no shutdown
+ 
+interface Ethernet1/23
+  no shutdown
+ 
+interface Ethernet1/24
+  no shutdown
+ 
+interface Ethernet1/25
+  priority-flow-control mode on
+  priority-flow-control watch-dog-interval on
+  mtu 9216
+  service-policy type qos input QOS_classification_policy
+  description gpu-fabric
+  switchport access vlan 60
+  spanning-tree port type edge
+  no shutdown
+ 
+interface Ethernet1/26
+  priority-flow-control mode on
+  priority-flow-control watch-dog-interval on
+  mtu 9216
+  service-policy type qos input QOS_classification_policy
+  description gpu-fabric
+  switchport access vlan 60
+  spanning-tree port type edge
+  no shutdown
+ 
+interface Ethernet1/27
+  priority-flow-control mode on
+  priority-flow-control watch-dog-interval on
+  mtu 9216
+  service-policy type qos input QOS_classification_policy
+  description gpu-fabric
+  switchport access vlan 60
+  spanning-tree port type edge
+  no shutdown
+ 
+interface Ethernet1/28
+  priority-flow-control mode on
+  priority-flow-control watch-dog-interval on
+  mtu 9216
+  service-policy type qos input QOS_classification_policy
+  description gpu-fabric
+  switchport access vlan 60
+  spanning-tree port type edge
+  no shutdown
+ 
+interface Ethernet1/29
+  no shutdown
+ 
+interface Ethernet1/30
+  no shutdown
+ 
+interface Ethernet1/31
+  no shutdown
+ 
+interface Ethernet1/32
+  no shutdown
+ 
+interface Ethernet1/33
+  no shutdown
+ 
+interface Ethernet1/34
+  no shutdown
+ 
+interface Ethernet1/35
+  no shutdown
+ 
+interface Ethernet1/36
+  no shutdown
+ 
+interface Ethernet1/37
+  no shutdown
+ 
+interface Ethernet1/38
+  no shutdown
+ 
+interface Ethernet1/39
+  no shutdown
+ 
+interface Ethernet1/40
+  description ws-research01
+  switchport access vlan 30
+  no shutdown
+ 
+interface Ethernet1/41
+  no shutdown
+ 
+interface Ethernet1/42
+  no shutdown
+ 
+interface Ethernet1/43
+  no shutdown
+ 
+interface Ethernet1/44
+  no shutdown
+ 
+interface Ethernet1/45
+  no shutdown
+ 
+interface Ethernet1/46
+  no shutdown
+ 
+interface Ethernet1/47
+  description sre-laptop
+  switchport access vlan 10
+  no shutdown
+ 
+interface Ethernet1/48
+  description uplink-fw01
+  switchport mode trunk
+  switchport trunk allowed vlan 10,20,30,40,50,60
+  no shutdown
+ 
+interface mgmt0
+  vrf member management
+ 
+ntp server 10.20.0.123 use-vrf default
+logging server 10.20.0.60
+ 
+ 
+sw-core01# copy running-config startup-config
+[########################################] 100%
+Copy complete, now saving to disk (please wait)...
+Copy complete.
+sw-core01# 
+```
+
 ### 100. One job on sixteen GPUs
+
 ### 101. Lab: a partition for four nodes, and sixteen GPUs talking
+- Step F.4
+  - Create the partition for multi-node jobs.
+  - Create the QOS and give it to account qm-defect.
+  - As the researcher: run hostname on four nodes with one command.
+  - Submit the NCCL test and read its log: which network, how many GB/s.
+```bash
+# Creating new partition on mgmt01
+ops@mgmt01:~/server-infrastructure$ sudo scontrol create PartitionName=multi Nodes=gpu[01-04] MaxTime=12:00:00 PriorityTier=20 PriorityJobFactor=20 AllowAccounts=qm-defect State=UP
+ops@mgmt01:~/server-infrastructure$ scontrol show partition multi
+PartitionName=multi
+   AllowGroups=ALL AllowAccounts=qm-defect AllowQos=ALL
+   AllocNodes=ALL Default=NO QoS=N/A
+   DefaultTime=NONE DisableRootJobs=NO ExclusiveUser=NO GraceTime=0 Hidden=NO
+   MaxNodes=UNLIMITED MaxTime=12:00:00 MinNodes=0 LLN=NO MaxCPUsPerNode=UNLIMITED MaxCPUsPerSocket=UNLIMITED
+   Nodes=gpu[01-04]
+   PriorityJobFactor=20 PriorityTier=20 RootOnly=NO ReqResv=NO OverSubscribe=NO
+   OverTimeLimit=NONE PreemptMode=OFF
+   State=UP TotalCPUs=256 TotalNodes=4 SelectTypeParameters=NONE
+   JobDefaults=(null)
+   DefMemPerNode=UNLIMITED MaxMemPerNode=UNLIMITED
+   TRES=cpu=256,mem=2014G,node=4,billing=256,gres/gpu=16
+ 
+ops@mgmt01:~/server-infrastructure$ sudo sacctmgr -i add qos scale MaxTRESPerUser=gres/gpu=16
+ Adding QOS(s)
+  scale
+ Settings
+  Description    = scale
+  MaxTRESPerUser = gres/gpu=16
+ops@mgmt01:~/server-infrastructure$ sudo sacctmgr -i modify account qm-defect set qos=scale
+ Modified account associations...
+  C = quill   A = qm-defect
+ops@mgmt01:~/server-infrastructure$ sacctmgr show assoc format=account,user,qos,maxtrespu
+   Account       User        QOS   GrpTRES MaxTRESPU
+---------- ---------- ---------- --------- ---------
+      root                normal                    
+   qm-test              research
+   qm-test        mei   research           gres/gpu=2
+ qm-search              research
+ qm-search        mei   research           gres/gpu=2
+ qm-assist              research
+ qm-assist        mei   research           gres/gpu=2
+ qm-defect                 scale
+ qm-defect        mei      scale           gres/gpu=16
+ops@mgmt01:~/server-infrastructure$ sinfo
+PARTITION AVAIL  TIMELIMIT  NODES  STATE NODELIST
+gpu*         up 2-00:00:00      4   idle gpu[01-04]
+multi        up   12:00:00      4   idle gpu[01-04]
+ops@mgmt01:~/server-infrastructure$ 
+# Research workstation
+mei@ws-research01:~/qm-defect/train-kit$ cd ~/qm-defect/train-kit
+mei@ws-research01:~/qm-defect/train-kit$ cat defect-ddp.sbatch
+#!/bin/bash
+#SBATCH --job-name=defect
+#SBATCH --account=qm-defect
+#SBATCH --partition=gpu
+#SBATCH --gres=gpu:2
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=96G
+#SBATCH --time=01:00:00
+#SBATCH --output=logs/defect_%j.out
+ 
+set -euo pipefail
+# The same training on two GPUs: torchrun starts one process per GPU, each sees
+# half of the data every epoch, gradients are averaged (DistributedDataParallel).
+# Data workers are per process: 2 x 8 = the 16 CPUs requested above.
+RUN=${RUN:-defect-ddp}
+srun apptainer exec --nv --bind /mnt/research/qm-defect:/work \
+     /mnt/models/containers/research/pytorch_2.15-cuda12.6.sif \
+  torchrun --nproc_per_node=2 /work/train-kit/train_defect.py --data /work/qm-parts --out "/work/runs/$RUN" \
+    --epochs 40 --batch 256 --workers 8 --amp
+mei@ws-research01:~/qm-defect/train-kit$ JOB=$(sbatch --parsable defect-ddp.sbatch)
+mei@ws-research01:~/qm-defect/train-kit$ sleep 480
+mei@ws-research01:~/qm-defect/train-kit$ head -n 5 logs/defect_$JOB.out
+[defect] torch 2.15.0+cu126 | 2 process(es) | device NVIDIA L40S | amp True | train 32002 val 3999 | image 96x96 | 2.8 M params | batch 256 | workers 8
+[defect] epoch 1 | loss 1.2341 | images_per_s 1600.1 | data_wait 0.078 | lr 0.001997 | seconds 20.3 | val_acc 0.7119 | val_f1 0.2114 | gpu_mem_gib 3.12
+[defect] epoch 2 | loss 1.0967 | images_per_s 1600.1 | data_wait 0.086 | lr 0.001988 | seconds 20.6 | val_acc 0.7479 | val_f1 0.2937 | gpu_mem_gib 3.12
+[defect] epoch 3 | loss 0.9775 | images_per_s 1600.1 | data_wait 0.074 | lr 0.001972 | seconds 20.2 | val_acc 0.7817 | val_f1 0.3625 | gpu_mem_gib 3.12
+[defect] epoch 4 | loss 0.8782 | images_per_s 1600.1 | data_wait 0.082 | lr 0.001951 | seconds 20.5 | val_acc 0.8071 | val_f1 0.4269 | gpu_mem_gib 3.12
+mei@ws-research01:~/qm-defect/train-kit$ sleep 480
+mei@ws-research01:~/qm-defect/train-kit$ sacct -j $JOB
+JobID           JobName      State    Elapsed                    AllocTRES 
+------------ ---------- ---------- ---------- ---------------------------- 
+212              defect  COMPLETED   00:14:20 cpu=16,gres/gpu=2,mem=96G,node=1
+mei@ws-research01:~/qm-defect/train-kit$ export RUN=defect-slow
+mei@ws-research01:~/qm-defect/train-kit$ export WORKERS=0
+mei@ws-research01:~/qm-defect/train-kit$ JOB=$(sbatch --parsable defect.sbatch)
+mei@ws-research01:~/qm-defect/train-kit$ sleep 3700
+mei@ws-research01:~/qm-defect/train-kit$ sacct -j $JOB
+JobID           JobName      State    Elapsed                    AllocTRES 
+------------ ---------- ---------- ---------- ---------------------------- 
+214              defect    TIMEOUT   01:00:00 cpu=8,gres/gpu=1,mem=48G,node=1
+mei@ws-research01:~/qm-defect/train-kit$ tail -n 2 logs/defect_$JOB.out
+[defect] epoch 30 | loss 0.2262 | images_per_s 271.2 | data_wait 0.710 | lr 0.000146 | seconds 118.6 | val_acc 0.9531 | val_f1 0.8797 | gpu_mem_gib 3.12
+slurmstepd: error: *** JOB 214 ON gpu01 CANCELLED AT 2026-11-10T14:49:48 DUE TO TIME LIMIT ***
+mei@ws-research01:~/qm-defect/train-kit$ export WORKERS=8
+mei@ws-research01:~/qm-defect/train-kit$ JOB=$(sbatch --parsable defect.sbatch)
+mei@ws-research01:~/qm-defect/train-kit$ sleep 600
+mei@ws-research01:~/qm-defect/train-kit$ head -n 4 logs/defect_$JOB.out
+[defect] resumed from /work/runs/defect-slow/last.pt at epoch 30, best f1 0.8797
+[defect] torch 2.15.0+cu126 | 1 process(es) | device NVIDIA L40S | amp True | train 32002 val 3999 | image 96x96 | 2.8 M params | batch 256 | workers 8
+[defect] epoch 31 | loss 0.2241 | images_per_s 864.9 | data_wait 0.068 | lr 0.000120 | seconds 37.2 | val_acc 0.9534 | val_f1 0.8819 | gpu_mem_gib 3.12
+[defect] epoch 32 | loss 0.2222 | images_per_s 864.9 | data_wait 0.076 | lr 0.000095 | seconds 37.5 | val_acc 0.9536 | val_f1 0.8838 | gpu_mem_gib 3.12
+mei@ws-research01:~/qm-defect/train-kit$ tail -n 1 logs/defect_$JOB.out
+[defect] done: best val f1 0.8928 -> /work/runs/defect-slow/best.pt
+mei@ws-research01:~/qm-defect/train-kit$ sacct -j $JOB
+JobID           JobName      State    Elapsed                    AllocTRES 
+------------ ---------- ---------- ---------- ---------------------------- 
+216              defect  COMPLETED   00:07:10 cpu=8,gres/gpu=1,mem=48G,node=1
+mei@ws-research01:~/qm-defect/train-kit$ srun -A qm-assist -N 4 --ntasks-per-node=1 hostname
+srun: error: Unable to allocate resources: Requested node configuration is not available
+# ✓ PASS (negative test): refused as required. partition gpu and account qm-assist run one node per job.
+mei@ws-research01:~/qm-defect/train-kit$ srun -A qm-defect -p multi -N 4 --ntasks-per-node=1 hostname
+gpu02
+gpu01
+gpu04
+gpu03
+mei@ws-research01:~/qm-defect/train-kit$ cd ~/qm-defect
+mei@ws-research01:~/qm-defect$ ls
+README.md  ddp-bench.sbatch  kits  logs  nccl-test.sbatch  train-kit
+mei@ws-research01:~/qm-defect$ cat nccl-test.sbatch
+#!/bin/bash
+#SBATCH --job-name=nccl
+#SBATCH --account=qm-defect
+#SBATCH --partition=multi
+#SBATCH --qos=scale
+#SBATCH --nodes=4
+#SBATCH --ntasks-per-node=4
+#SBATCH --gres=gpu:4
+#SBATCH --cpus-per-task=4
+#SBATCH --time=00:10:00
+#SBATCH --output=logs/nccl_%j.out
+ 
+# How fast can 16 GPUs on four nodes exchange data? NVIDIA's nccl-tests, one process per GPU.
+# --ntasks-per-node=4   sixteen MPI processes; srun --mpi=pmix starts them and tells them about each other
+# -b 8M -e 512M -f 2    message sizes from 8 MB to 512 MB, doubling;  -g 1  one GPU per process
+set -euo pipefail
+IMG=/mnt/models/containers/research/train-kits_2026.11.sif
+export NCCL_IB_HCA="=mlx5_2:1" NCCL_SOCKET_IFNAME="=ens3f0np0" NCCL_IB_TC=96
+export NCCL_DEBUG=INFO      # print which network NCCL chose
+ 
+srun --mpi=pmix apptainer exec --nv "$IMG" /opt/nccl-tests/build/all_reduce_perf -b 8M -e 512M -f 2 -g 1
+mei@ws-research01:~/qm-defect$ JOB=$(sbatch --parsable nccl-test.sbatch)
+mei@ws-research01:~/qm-defect$ squeue -u mei
+             JOBID PARTITION     NAME     USER ST       TIME  NODES NODELIST(REASON)
+               219     multi nccl     mei       R      04:07      4 gpu[01-04]
+mei@ws-research01:~/qm-defect$ sleep 300
+mei@ws-research01:~/qm-defect$ cat logs/nccl_$JOB.out
+# nThread 1 nGpus 1 minBytes 8388608 maxBytes 536870912 step: 2(factor) warmup iters: 5 iters: 20 agg iters: 1 validation: 1 graph: 0
+#
+# Using devices
+#  Rank  0 Group  0 Pid 412233 on      gpu01 device  0 [0x17] NVIDIA L40S
+#  Rank  1 Group  0 Pid 412234 on      gpu01 device  1 [0x65] NVIDIA L40S
+#  Rank  2 Group  0 Pid 412235 on      gpu01 device  2 [0xb1] NVIDIA L40S
+#  Rank  3 Group  0 Pid 412236 on      gpu01 device  3 [0xca] NVIDIA L40S
+#  Rank  4 Group  0 Pid 413210 on      gpu02 device  0 [0x17] NVIDIA L40S
+#  Rank  5 Group  0 Pid 413211 on      gpu02 device  1 [0x65] NVIDIA L40S
+#  Rank  6 Group  0 Pid 413212 on      gpu02 device  2 [0xb1] NVIDIA L40S
+#  Rank  7 Group  0 Pid 413213 on      gpu02 device  3 [0xca] NVIDIA L40S
+#  Rank  8 Group  0 Pid 414187 on      gpu03 device  0 [0x17] NVIDIA L40S
+#  Rank  9 Group  0 Pid 414188 on      gpu03 device  1 [0x65] NVIDIA L40S
+#  Rank 10 Group  0 Pid 414189 on      gpu03 device  2 [0xb1] NVIDIA L40S
+#  Rank 11 Group  0 Pid 414190 on      gpu03 device  3 [0xca] NVIDIA L40S
+#  Rank 12 Group  0 Pid 415164 on      gpu04 device  0 [0x17] NVIDIA L40S
+#  Rank 13 Group  0 Pid 415165 on      gpu04 device  1 [0x65] NVIDIA L40S
+#  Rank 14 Group  0 Pid 415166 on      gpu04 device  2 [0xb1] NVIDIA L40S
+#  Rank 15 Group  0 Pid 415167 on      gpu04 device  3 [0xca] NVIDIA L40S
+gpu01:412233:412233 [0] NCCL INFO NET/IB : Using [0]mlx5_2:1/RoCE [RO]; OOB ens3f0np0:10.60.0.11<0>
+gpu01:412233:412233 [0] NCCL INFO Using network IB
+gpu02:413210:413210 [0] NCCL INFO NET/IB : Using [0]mlx5_2:1/RoCE [RO]; OOB ens3f0np0:10.60.0.12<0>
+gpu02:413210:413210 [0] NCCL INFO Using network IB
+gpu03:414187:414187 [0] NCCL INFO NET/IB : Using [0]mlx5_2:1/RoCE [RO]; OOB ens3f0np0:10.60.0.13<0>
+gpu03:414187:414187 [0] NCCL INFO Using network IB
+gpu04:415164:415164 [0] NCCL INFO NET/IB : Using [0]mlx5_2:1/RoCE [RO]; OOB ens3f0np0:10.60.0.14<0>
+gpu04:415164:415164 [0] NCCL INFO Using network IB
+#
+#                                                              out-of-place                       in-place          
+#       size         count      type   redop    root     time   algbw   busbw #wrong     time   algbw   busbw #wrong
+#        (B)    (elements)                               (us)  (GB/s)  (GB/s)            (us)  (GB/s)  (GB/s)       
+     8388608       2097152     float     sum      -1   9783.1    0.86    1.61      0   9686.2    0.87    1.62      0
+    16777216       4194304     float     sum      -1  17581.2    0.95    1.79      0  17407.1    0.96    1.81      0
+    33554432       8388608     float     sum      -1  31923.8    1.05    1.97      0  31607.7    1.06    1.99      0
+    67108864      16777216     float     sum      -1  58462.8    1.15    2.15      0  57884.0    1.16    2.17      0
+   134217728      33554432     float     sum      -1   107831    1.24    2.33      0   106764    1.26    2.36      0
+   268435456      67108864     float     sum      -1   200099    1.34    2.52      0   198118    1.35    2.54      0
+   536870912     134217728     float     sum      -1   388193    1.38    2.59      0   384349    1.40    2.62      0
+# Out of bounds values : 0 OK
+# Avg bus bandwidth    : 2.14816
+#
+mei@ws-research01:~/qm-defect$ 
+```
+
 ### 102. Modelled scaling: one, two and four nodes
+
 ### 103. Lab: one script on one, two and four nodes
+- Step F.5
+  - Read the job script: nodes, GPUs per node, where the launchers meet, the NCCL lines.
+  - Run on 1 node, wait for an epoch, read images_per_s, cancel.
+  - The same on 2 nodes and on 4.
+  - Compare the three numbers on the Fabric screen.
+```bash
+mei@ws-research01:~/qm-defect$ cd ~/qm-defect
+mei@ws-research01:~/qm-defect$ cat kits/vit/vit-4node.sbatch
+#!/bin/bash
+#SBATCH --job-name=vit4
+#SBATCH --account=qm-defect
+#SBATCH --partition=multi
+#SBATCH --qos=scale
+#SBATCH --nodes=4
+#SBATCH --ntasks-per-node=1
+#SBATCH --gres=gpu:4
+#SBATCH --cpus-per-task=48
+#SBATCH --mem=0
+#SBATCH --time=12:00:00
+#SBATCH --output=logs/vit4_%j.out
+ 
+# The defect spotter as a ViT-B/16 on 16 GPUs: four nodes, four GPUs each, gradients exchanged over the RoCE fabric (VLAN 60).
+# --nodes=4 --ntasks-per-node=1   srun starts one launcher (torchrun) on each node
+# --gres=gpu:4                    GPUs per node, not in total
+# --mem=0                         all the memory of each node
+set -euo pipefail
+IMG=/mnt/models/containers/research/train-kits_2026.11.sif
+RUN=/work/runs/vit-4node
+ 
+# Every torchrun must meet at one address: the first node of the allocation, on its fabric name.
+HEAD=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1)
+ 
+# NCCL carries the gradients. Point it at the fabric card, or it may pick the 25G data port or plain TCP.
+export NCCL_IB_HCA="=mlx5_2:1"            # the RDMA device of the fabric port ("=" means exact match)
+export NCCL_SOCKET_IFNAME="=ens3f0np0"    # the same port for NCCL's own set-up traffic
+export NCCL_IB_TC=96                      # DSCP 24, the lossless class on the switch (traffic class = DSCP x 4)
+export NCCL_DEBUG=WARN                    # set to INFO once to see "NET/IB : Using ... RoCE" in the log
+ 
+srun apptainer exec --nv --bind /mnt/research/qm-defect:/work "$IMG" \
+     torchrun --nnodes="$SLURM_NNODES" --nproc-per-node=4 \
+       --rdzv-id="$SLURM_JOB_ID" --rdzv-backend=c10d --rdzv-endpoint="$HEAD-fab:29400" \
+       /work/kits/vit/train_vit.py --preset base --data /work/qm-parts --out "$RUN" \
+       --epochs 300 --batch-size 256 --workers 10 --amp
+mei@ws-research01:~/qm-defect$ JOB=$(sbatch --parsable --nodes=1 kits/vit/vit-4node.sbatch)
+mei@ws-research01:~/qm-defect$ sleep 1200
+mei@ws-research01:~/qm-defect$ squeue -u mei
+             JOBID PARTITION     NAME     USER ST       TIME  NODES NODELIST(REASON)
+               221     multi vit4     mei       R      24:14      1 gpu01
+mei@ws-research01:~/qm-defect$ tail -n 2 logs/vit4_$JOB.out
+[vit] step 1209 | epoch 39 | loss 3.3745 | images_per_s 2494.4 | data_wait 0.022 | seconds 12.9 | val_top1 0.4791
+[vit] step 1240 | epoch 40 | loss 3.3311 | images_per_s 2475.7 | data_wait 0.021 | seconds 12.9 | val_top1 0.4864
+mei@ws-research01:~/qm-defect$ scancel $JOB
+mei@ws-research01:~/qm-defect$ JOB=$(sbatch --parsable --nodes=2 kits/vit/vit-4node.sbatch)
+mei@ws-research01:~/qm-defect$ sleep 900
+mei@ws-research01:~/qm-defect$ squeue -u mei
+             JOBID PARTITION     NAME     USER ST       TIME  NODES NODELIST(REASON)
+               223     multi vit4     mei       R      19:14      2 gpu[01-02]
+mei@ws-research01:~/qm-defect$ tail -n 2 logs/vit4_$JOB.out
+[vit] step 525 | epoch 35 | loss 3.5634 | images_per_s 3766.0 | data_wait 0.022 | seconds 8.5 | val_top1 0.4478
+[vit] step 540 | epoch 36 | loss 3.5138 | images_per_s 3784.9 | data_wait 0.021 | seconds 8.5 | val_top1 0.4559
+mei@ws-research01:~/qm-defect$ scancel $JOB
+mei@ws-research01:~/qm-defect$ JOB=$(sbatch --parsable kits/vit/vit-4node.sbatch)
+mei@ws-research01:~/qm-defect$ sleep 600
+mei@ws-research01:~/qm-defect$ squeue -u mei
+             JOBID PARTITION     NAME     USER ST       TIME  NODES NODELIST(REASON)
+               225     multi vit4     mei       R      14:14      4 gpu[01-04]
+mei@ws-research01:~/qm-defect$ scontrol show job $JOB
+JobId=225 JobName=vit4
+   UserId=mei(20417) GroupId=researchers(20000) MCS_label=N/A
+   Priority=4294901225 Nice=0 Account=qm-defect QOS=scale
+   JobState=RUNNING Reason=None Dependency=(null)
+   Requeue=0 Restarts=0 BatchFlag=1 Reboot=0 ExitCode=0:0
+   RunTime=00:14:21 TimeLimit=12:00:00 TimeMin=N/A
+   SubmitTime=2026-11-10T16:44:52 EligibleTime=2026-11-10T16:44:52
+   AccrueTime=2026-11-10T16:44:52
+   StartTime=2026-11-10T16:44:52 EndTime=2026-11-11T04:44:52 Deadline=N/A
+   SuspendTime=None SecsPreSuspend=0 LastSchedEval=2026-11-10T16:59:13 Scheduler=Main
+   Partition=multi AllocNode:Sid=ws-research01:3317
+   ReqNodeList=(null) ExcNodeList=(null)
+   NodeList=gpu[01-04]
+   BatchHost=gpu01
+   NumNodes=4 NumCPUs=192 NumTasks=4 CPUs/Task=48 ReqB:S:C:T=0:0:*:*
+   ReqTRES=cpu=192,mem=1920G,node=4,billing=192,gres/gpu=16
+   AllocTRES=cpu=192,mem=1920G,node=4,billing=192,gres/gpu=16
+   Socks/Node=* NtasksPerN:B:S:C=1:0:*:* CoreSpec=*
+   MinCPUsNode=48 MinMemoryNode=0 MinTmpDiskNode=0
+   Features=(null) DelayBoot=00:00:00
+   OverSubscribe=OK Contiguous=0 Licenses=(null) Network=(null)
+   Command=/home/mei/qm-defect/kits/vit/vit-4node.sbatch
+   WorkDir=/home/mei/qm-defect
+   StdErr=/home/mei/qm-defect/logs/vit4_225.out
+   StdIn=/dev/null
+   StdOut=/home/mei/qm-defect/logs/vit4_225.out
+   Power=
+   TresPerNode=gres:gpu:4
+ 
+mei@ws-research01:~/qm-defect$ tail -n 2 logs/vit4_$JOB.out
+[vit] step 203 | epoch 29 | loss 3.8985 | images_per_s 6777.4 | data_wait 0.024 | seconds 4.7 | val_top1 0.3949
+[vit] step 210 | epoch 30 | loss 3.8379 | images_per_s 6726.7 | data_wait 0.023 | seconds 4.7 | val_top1 0.4043
+mei@ws-research01:~/qm-defect$ scancel $JOB
+mei@ws-research01:~/qm-defect$ tail -n 2 logs/vit4_$JOB.out
+[vit] stopping on SIGTERM: checkpoint saved at step 217; submit again to resume
+slurmstepd: error: *** JOB 225 ON gpu01 CANCELLED AT 2026-11-10T16:59:27 ***
+mei@ws-research01:~/qm-defect$ 
+```
+
 ### 104. Long jobs and shared queues: requeue and preemption
+- What if a job exceeds the quota limit
+
 ### 105. Lab: a job that requeues itself, and a job that pushes others aside
+- Step F.8 & F.9
+  - Read the job script: --requeue, --signal, the trap, the background step.
+  - Submit with a one-hour limit instead of twelve, so the lab shows several runs, and let two and a half hours pass.
+  - Count the restarts and read the log around a requeue.
+  - Read what the usage did to your fair-share factor, and how a waiting job is ranked.
+```bash
+mei@ws-research01:~/qm-defect$ cat kits/mae/mae.sbatch
+#!/bin/bash
+#SBATCH --job-name=mae
+#SBATCH --account=qm-defect
+#SBATCH --partition=gpu
+#SBATCH --nodes=1
+#SBATCH --gres=gpu:2
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=64G
+#SBATCH --time=12:00:00
+#SBATCH --requeue
+#SBATCH --signal=B:USR1@180
+#SBATCH --open-mode=append
+#SBATCH --output=logs/mae_%j.out
+ 
+# Masked-autoencoder pre-training for the defect spotter on the qm-parts images: about 13 hours on two GPUs,
+# on a cluster where one job may hold GPUs for 12 hours.
+# --signal=B:USR1@180  Slurm signals this shell 180 s before the time limit.
+# The trap asks Slurm to requeue the job. Slurm then stops the step with SIGTERM; the script saves a checkpoint
+# and exits; the job goes back in the queue under the same job ID and resumes from last.pt when it starts again.
+# --open-mode=append   every run of the job adds to the same log file.
+set -euo pipefail
+IMG=/mnt/models/containers/research/train-kits_2026.11.sif
+ 
+trap 'echo "[mae.sbatch] time limit in 180 s: requeue $SLURM_JOB_ID (run $SLURM_RESTART_COUNT)"; scontrol requeue "$SLURM_JOB_ID"' USR1
+ 
+srun apptainer exec --nv --bind /mnt/research/qm-defect:/work "$IMG" \
+     torchrun --nproc-per-node="$SLURM_GPUS_ON_NODE" /work/kits/mae/train_mae.py \
+       --data /work/qm-parts --out /work/runs/mae --epochs 2400 --batch-size 512 --workers 6 &
+wait $!        # bash runs the trap only while it waits, so the step runs in the background
+mei@ws-research01:~/qm-defect$ JOB=$(sbatch --parsable --time=01:00:00 kits/mae/mae.sbatch)
+mei@ws-research01:~/qm-defect$ sleep 1800
+mei@ws-research01:~/qm-defect$ squeue -u mei
+             JOBID PARTITION     NAME     USER ST       TIME  NODES NODELIST(REASON)
+               227       gpu mae      mei       R      34:14      1 gpu01
+mei@ws-research01:~/qm-defect$ sleep 7200 
+mei@ws-research01:~/qm-defect$ scontrol show job $JOB
+JobId=227 JobName=mae
+   UserId=mei(20417) GroupId=researchers(20000) MCS_label=N/A
+   Priority=4294901227 Nice=0 Account=qm-defect QOS=scale
+   JobState=RUNNING Reason=None Dependency=(null)
+   Requeue=1 Restarts=2 BatchFlag=1 Reboot=0 ExitCode=0:0
+   RunTime=00:39:35 TimeLimit=01:00:00 TimeMin=N/A
+   SubmitTime=2026-11-10T17:00:02 EligibleTime=2026-11-10T17:00:02
+   AccrueTime=2026-11-10T17:00:02
+   StartTime=2026-11-10T18:55:02 EndTime=2026-11-10T19:52:02 Deadline=N/A
+   SuspendTime=None SecsPreSuspend=0 LastSchedEval=2026-11-10T19:34:37 Scheduler=Main
+   Partition=gpu AllocNode:Sid=ws-research01:3317
+   ReqNodeList=(null) ExcNodeList=(null)
+   NodeList=gpu01
+   BatchHost=gpu01
+   NumNodes=1 NumCPUs=16 NumTasks=1 CPUs/Task=16 ReqB:S:C:T=0:0:*:*
+   ReqTRES=cpu=16,mem=64G,node=1,billing=16,gres/gpu=2
+   AllocTRES=cpu=16,mem=64G,node=1,billing=16,gres/gpu=2
+   Socks/Node=* NtasksPerN:B:S:C=1:0:*:* CoreSpec=*
+   MinCPUsNode=16 MinMemoryNode=64G MinTmpDiskNode=0
+   Features=(null) DelayBoot=00:00:00
+   OverSubscribe=OK Contiguous=0 Licenses=(null) Network=(null)
+   Command=/home/mei/qm-defect/kits/mae/mae.sbatch
+   WorkDir=/home/mei/qm-defect
+   StdErr=/home/mei/qm-defect/logs/mae_227.out
+   StdIn=/dev/null
+   StdOut=/home/mei/qm-defect/logs/mae_227.out
+   Power=
+   TresPerNode=gres:gpu:2
+ 
+mei@ws-research01:~/qm-defect$ cat logs/mae_$JOB.out
+[mae] torch 2.15.0+cu126 | 2 process(es) | device cuda | 2.9 M params | images 40000 | mask 75% | batch 512 x 2 | 2400 epochs = 93600 steps
+[mae] step 39 | epoch 1 | loss 0.09732 | images_per_s 1987.4 | seconds 20.1
+[mae] step 78 | epoch 2 | loss 0.09587 | images_per_s 1987.4 | seconds 20.1
+  ... 164 epochs ...
+[mae] step 6513 | epoch 167 | loss 0.03972 | images_per_s 1987.4 | seconds 20.1
+[mae] step 6552 | epoch 168 | loss 0.03970 | images_per_s 1987.4 | seconds 20.1
+[mae.sbatch] time limit in 180 s: requeue 227 (run 0)
+[mae] stopping on SIGTERM: checkpoint saved at step 6552 of 93600; exit code 0 so the job script can requeue
+slurmstepd: error: *** JOB 227 ON gpu01 CANCELLED AT 2026-11-10T17:57:02 DUE TO JOB REQUEUE ***
+[mae] resumed from /work/runs/mae/last.pt at epoch 168, step 6552 (7% of the run)
+[mae] torch 2.15.0+cu126 | 2 process(es) | device cuda | 2.9 M params | images 40000 | mask 75% | batch 512 x 2 | 2400 epochs = 93600 steps
+[mae] step 6591 | epoch 169 | loss 0.03968 | images_per_s 1987.4 | seconds 20.1
+[mae] step 6630 | epoch 170 | loss 0.03966 | images_per_s 1987.4 | seconds 20.1
+  ... 165 epochs ...
+[mae] step 13104 | epoch 336 | loss 0.03881 | images_per_s 1987.4 | seconds 20.1
+[mae] step 13143 | epoch 337 | loss 0.03881 | images_per_s 1987.4 | seconds 20.1
+[mae.sbatch] time limit in 180 s: requeue 227 (run 1)
+[mae] stopping on SIGTERM: checkpoint saved at step 13143 of 93600; exit code 0 so the job script can requeue
+slurmstepd: error: *** JOB 227 ON gpu01 CANCELLED AT 2026-11-10T18:54:32 DUE TO JOB REQUEUE ***
+[mae] resumed from /work/runs/mae/last.pt at epoch 337, step 13143 (14% of the run)
+[mae] torch 2.15.0+cu126 | 2 process(es) | device cuda | 2.9 M params | images 40000 | mask 75% | batch 512 x 2 | 2400 epochs = 93600 steps
+[mae] step 13182 | epoch 338 | loss 0.03881 | images_per_s 1987.4 | seconds 20.1
+[mae] step 13221 | epoch 339 | loss 0.03881 | images_per_s 1987.4 | seconds 20.1
+  ... 112 epochs ...
+[mae] step 17628 | epoch 452 | loss 0.03880 | images_per_s 1987.4 | seconds 20.1
+[mae] step 17667 | epoch 453 | loss 0.03880 | images_per_s 1987.4 | seconds 20.1
+mei@ws-research01:~/qm-defect$ sshare
+Account                    User  RawShares  NormShares    RawUsage  EffectvUsage  FairShare 
+-------------------- ---------- ---------- ----------- ----------- ------------- ---------- 
+root                                          0.000000      638172      1.000000            
+ qm-assist                               1    0.250000       38596      0.060479   0.845622 
+  qm-assist                 mei          1    0.250000       38596      0.060479   0.845622 
+ qm-defect                               1    0.250000      599576      0.939521   0.073910 
+  qm-defect                 mei          1    0.250000      599576      0.939521   0.073910 
+ qm-search                               1    0.250000           0      0.000000   1.000000 
+  qm-search                 mei          1    0.250000           0      0.000000   1.000000 
+ qm-test                                 1    0.250000           0      0.000000   1.000000 
+  qm-test                   mei          1    0.250000           0      0.000000   1.000000 
+mei@ws-research01:~/qm-defect$ JOB2=$(sbatch --parsable kits/vit/vit-4node.sbatch)
+mei@ws-research01:~/qm-defect$ sprio
+          JOBID PARTITION   PRIORITY       SITE        AGE  FAIRSHARE    JOBSIZE  PARTITION        QOS
+            229 multi          11739          0          0        739       1000      10000          0
+mei@ws-research01:~/qm-defect$ scancel $JOB2
+mei@ws-research01:~/qm-defect$ scancel $JOB
+mei@ws-research01:~/qm-defect$ 
+```
+- Start a branch and add the multi partition and the two preemption lines to slurm.conf in the repository.
+- Push the file: the first attempt fails the check, read why.
+- Commit the corrected file, then push it.
+- As the researcher: start small jobs, then the four-node job.
+- See the small jobs requeued, read the line in their log, then let them finish.
+```bash
+# on mgmt01
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ grep -n Partition files/slurm/slurm.conf
+PriorityWeightPartition=10000
+PartitionName=gpu Nodes=gpu[01-04] Default=YES MaxNodes=1 MaxTime=2-00:00:00 PriorityJobFactor=1 State=UP
+ops@mgmt01:~/server-infrastructure$ git checkout -b chg-slurm-multi-preempt
+Switched to a new branch 'chg-slurm-multi-preempt'
+ops@mgmt01:~/server-infrastructure$ echo 'PartitionName=multi Nodes=gpu[01-04] MaxTime=12:00:00 PriorityTier=20 PriorityJobFactor=20 PreemptMode=OFF AllowAccounts=qm-defect State=UP' >> files/slurm/slurm.conf
+ops@mgmt01:~/server-infrastructure$ echo 'PreemptType=preempt/partition_prio' >> files/slurm/slurm.conf
+ops@mgmt01:~/server-infrastructure$ cat bin/slurm-push.sh
+#!/usr/bin/env bash
+# Check files/slurm/slurm.conf in this repository, then copy it to the controller and every compute node and
+# tell the running daemons to read it again. Nothing is copied if the check fails. Every node must hold the
+# same file, or slurmd refuses to register.
+set -euo pipefail
+conf=files/slurm/slurm.conf
+scontrol show config >/dev/null            # stop here if the controller is not answering
+ 
+fail() { echo "$1"; echo "scontrol: error: slurm.conf was NOT pushed"; exit 1; }
+# every Preempt line must be a value Slurm knows
+bad=$(grep -E "^Preempt(Type|Mode)=" "$conf" | grep -Ev "^PreemptType=preempt/(partition_prio|none|qos)$|^PreemptMode=(OFF|REQUEUE|CANCEL|SUSPEND,GANG)$" | head -n 1 || true)
+[ -z "$bad" ] || fail "slurmctld: error: Invalid value in slurm.conf: $bad"
+# preempting by partition priority needs a PreemptMode: what happens to the job that loses
+if grep -q "^PreemptType=preempt/partition_prio$" "$conf" && ! grep -Eq "^PreemptMode=(REQUEUE|CANCEL)$" "$conf"; then
+  fail "slurmctld: fatal: PreemptType and PreemptMode values incompatible"
+fi
+ 
+ansible all -b -m copy -a "src=$conf dest=/etc/slurm/slurm.conf mode=0644"
+sudo install -m 644 "$conf" /etc/slurm/slurm.conf
+sudo scontrol reconfigure
+ops@mgmt01:~/server-infrastructure$ ./bin/slurm-push.sh
+slurmctld: fatal: PreemptType and PreemptMode values incompatible
+scontrol: error: slurm.conf was NOT pushed
+# ✓ PASS (negative test): refused as required. PreemptType without PreemptMode is not a valid configuration.
+ops@mgmt01:~/server-infrastructure$ echo 'PreemptMode=REQUEUE' >> files/slurm/slurm.conf
+ops@mgmt01:~/server-infrastructure$ git commit -am "Slurm: partition multi, preemption"
+[chg-slurm-multi-preempt e41b7d2] Slurm: partition multi, preemption
+ 1 file changed, 1 insertion(+)
+ops@mgmt01:~/server-infrastructure$ ./bin/slurm-push.sh
+gpu01 | CHANGED => slurm.conf
+gpu02 | CHANGED => slurm.conf
+gpu03 | CHANGED => slurm.conf
+gpu04 | CHANGED => slurm.conf
+mgmt01: /etc/slurm/slurm.conf installed
+scontrol reconfigure: done
+# ✗ FAIL (negative test): this should have been refused. PreemptType without PreemptMode is not a valid configuration. - ? instruction demo works OK
+ops@mgmt01:~/server-infrastructure$ scontrol show config | grep Preempt
+PreemptMode             = REQUEUE
+PreemptType             = preempt/partition_prio
+# on research workstatin
+mei@ws-research01:~/qm-defect$ cd ~/qm-search
+mei@ws-research01:~/qm-search$ A=$(sbatch --parsable embed-array.sbatch)
+mei@ws-research01:~/qm-search$ squeue -u mei
+             JOBID PARTITION     NAME     USER ST       TIME  NODES NODELIST(REASON)
+             231_1       gpu embed    mei       R      04:07      1 gpu01
+             231_2       gpu embed    mei       R      04:07      1 gpu01
+             231_3       gpu embed    mei      PD       0:00      1 (QOSMaxGRESPerUser)
+             231_4       gpu embed    mei      PD       0:00      1 (QOSMaxGRESPerUser)
+             231_5       gpu embed    mei      PD       0:00      1 (QOSMaxGRESPerUser)
+             231_6       gpu embed    mei      PD       0:00      1 (QOSMaxGRESPerUser)
+             231_7       gpu embed    mei      PD       0:00      1 (QOSMaxGRESPerUser)
+             231_8       gpu embed    mei      PD       0:00      1 (QOSMaxGRESPerUser)
+mei@ws-research01:~/qm-search$ cd ~/qm-defect
+mei@ws-research01:~/qm-defect$ JOB=$(sbatch --parsable kits/vit/vit-4node.sbatch)
+mei@ws-research01:~/qm-defect$ squeue -u mei
+             JOBID PARTITION     NAME     USER ST       TIME  NODES NODELIST(REASON)
+             231_1       gpu embed    mei      PD       0:00      1 (Resources)
+             231_2       gpu embed    mei      PD       0:00      1 (Resources)
+             231_3       gpu embed    mei      PD       0:00      1 (Resources)
+             231_4       gpu embed    mei      PD       0:00      1 (Resources)
+             231_5       gpu embed    mei      PD       0:00      1 (Resources)
+             231_6       gpu embed    mei      PD       0:00      1 (Resources)
+             231_7       gpu embed    mei      PD       0:00      1 (Resources)
+             231_8       gpu embed    mei      PD       0:00      1 (Resources)
+               233     multi vit4     mei       R      04:07      4 gpu[01-04]
+mei@ws-research01:~/qm-defect$ cat ~/qm-search/logs/embed_${A}_1.out
+[embed] task 1 on gpu01 GPU-0 shard=shard-01.jsonl (75 manuals)
+[embed] loading /models/Qwen3-Embedding-8B (safetensors, bf16)
+[embed] model ready in 34.6 s, VRAM 16.3 / 44.9 GiB
+[embed] 25 / 75 manuals embedded
+[embed] 50 / 75 manuals embedded
+slurmstepd: error: *** JOB 231_1 ON gpu01 CANCELLED AT 2026-11-10T19:41:51 DUE TO PREEMPTION ***
+mei@ws-research01:~/qm-defect$ scancel $JOB
+mei@ws-research01:~/qm-defect$ sleep 600
+mei@ws-research01:~/qm-defect$ sacct -j $A
+JobID           JobName      State    Elapsed                    AllocTRES 
+------------ ---------- ---------- ---------- ---------------------------- 
+231_1             embed  COMPLETED   00:06:00 cpu=8,gres/gpu=1,mem=32G,node=1
+231_2             embed  COMPLETED   00:06:00 cpu=8,gres/gpu=1,mem=32G,node=1
+231_3             embed    RUNNING   00:04:15 cpu=8,gres/gpu=1,mem=32G,node=1
+231_4             embed    RUNNING   00:04:15 cpu=8,gres/gpu=1,mem=32G,node=1
+231_5             embed    PENDING   00:00:00 
+231_6             embed    PENDING   00:00:00 
+231_7             embed    PENDING   00:00:00 
+231_8             embed    PENDING   00:00:00 
+```
+
 ### 106. Keep the record: experiments and usage
+
 ### 107. Lab: usage records, MLflow and TensorBoard
+- Step 8.10 & F.10
+  - List your jobs of today.
+  - Check that nothing is still running.
+  - Try to list other users' jobs: you only get your own.
+```bash
+mei@ws-research01:~/qm-defect$ sacct -u mei
+     User    Account JobID           JobName      State    Elapsed                    AllocTRES 
+--------- ---------- ------------ ---------- ---------- ---------- ---------------------------- 
+      mei  qm-assist 116                bash  COMPLETED   00:00:49 cpu=4,gres/gpu=1,mem=16G,node=1
+      mei  qm-assist 201                lora  COMPLETED   00:40:00 cpu=16,gres/gpu=2,mem=96G,node=1
+      mei  qm-defect 204              defect     FAILED   00:00:25 cpu=8,gres/gpu=1,mem=48G,node=1
+      mei  qm-defect 207              defect  CANCELLED   00:07:21 cpu=8,gres/gpu=1,mem=48G,node=1
+      mei  qm-defect 209              defect  COMPLETED   00:23:49 cpu=8,gres/gpu=1,mem=48G,node=1
+      mei  qm-defect 212              defect  COMPLETED   00:14:20 cpu=16,gres/gpu=2,mem=96G,node=1
+      mei  qm-defect 214              defect    TIMEOUT   01:00:00 cpu=8,gres/gpu=1,mem=48G,node=1
+      mei  qm-defect 216              defect  COMPLETED   00:07:10 cpu=8,gres/gpu=1,mem=48G,node=1
+      mei  qm-defect 219                nccl  COMPLETED   00:07:00 cpu=16,gres/gpu=4,mem=64G,node=1
+      mei  qm-defect 221                vit4  CANCELLED   00:24:28 cpu=48,gres/gpu=4,mem=480G,node=1
+      mei  qm-defect 223                vit4  CANCELLED   00:19:28 cpu=48,gres/gpu=4,mem=480G,node=1
+      mei  qm-defect 225                vit4  CANCELLED   00:14:35 cpu=48,gres/gpu=4,mem=480G,node=1
+      mei  qm-defect 227                 mae  CANCELLED   00:40:17 cpu=16,gres/gpu=2,mem=64G,node=1
+      mei  qm-defect 229                vit4  CANCELLED   00:00:00 cpu=48,gres/gpu=4,mem=480G,node=1
+      mei  qm-search 231_1             embed  COMPLETED   00:06:00 cpu=8,gres/gpu=1,mem=32G,node=1
+      mei  qm-search 231_2             embed  COMPLETED   00:06:00 cpu=8,gres/gpu=1,mem=32G,node=1
+      mei  qm-search 231_3             embed  COMPLETED   00:06:00 cpu=8,gres/gpu=1,mem=32G,node=1
+      mei  qm-search 231_4             embed  COMPLETED   00:06:00 cpu=8,gres/gpu=1,mem=32G,node=1
+      mei  qm-search 231_5             embed    RUNNING   00:00:08 cpu=8,gres/gpu=1,mem=32G,node=1
+      mei  qm-search 231_6             embed    RUNNING   00:00:08 cpu=8,gres/gpu=1,mem=32G,node=1
+      mei  qm-search 231_7             embed    PENDING   00:00:00 
+      mei  qm-search 231_8             embed    PENDING   00:00:00 
+      mei  qm-defect 233                vit4  CANCELLED   00:04:21 cpu=48,gres/gpu=4,mem=480G,node=1
+      mei  qm-defect 235                vit4     FAILED   00:00:48 cpu=48,gres/gpu=4,mem=480G,node=1
+      mei  qm-defect 237                vit4  CANCELLED   00:25:21 cpu=48,gres/gpu=4,mem=480G,node=1
+mei@ws-research01:~/qm-defect$ squeue -u mei
+             JOBID PARTITION     NAME     USER ST       TIME  NODES NODELIST(REASON)
+             231_5       gpu embed    mei       R      04:15      1 gpu01
+             231_6       gpu embed    mei       R      04:15      1 gpu01
+             231_7       gpu embed    mei      PD       0:00      1 (QOSMaxGRESPerUser)
+             231_8       gpu embed    mei      PD       0:00      1 (QOSMaxGRESPerUser)
+mei@ws-research01:~/qm-defect$ sacct -a
+     User    Account JobID           JobName      State    Elapsed                    AllocTRES 
+--------- ---------- ------------ ---------- ---------- ---------- ---------------------------- 
+      mei  qm-assist 116                bash  COMPLETED   00:00:49 cpu=4,gres/gpu=1,mem=16G,node=1
+      mei  qm-assist 201                lora  COMPLETED   00:40:00 cpu=16,gres/gpu=2,mem=96G,node=1
+      mei  qm-defect 204              defect     FAILED   00:00:25 cpu=8,gres/gpu=1,mem=48G,node=1
+      mei  qm-defect 207              defect  CANCELLED   00:07:21 cpu=8,gres/gpu=1,mem=48G,node=1
+      mei  qm-defect 209              defect  COMPLETED   00:23:49 cpu=8,gres/gpu=1,mem=48G,node=1
+      mei  qm-defect 212              defect  COMPLETED   00:14:20 cpu=16,gres/gpu=2,mem=96G,node=1
+      mei  qm-defect 214              defect    TIMEOUT   01:00:00 cpu=8,gres/gpu=1,mem=48G,node=1
+      mei  qm-defect 216              defect  COMPLETED   00:07:10 cpu=8,gres/gpu=1,mem=48G,node=1
+      mei  qm-defect 219                nccl  COMPLETED   00:07:00 cpu=16,gres/gpu=4,mem=64G,node=1
+      mei  qm-defect 221                vit4  CANCELLED   00:24:28 cpu=48,gres/gpu=4,mem=480G,node=1
+      mei  qm-defect 223                vit4  CANCELLED   00:19:28 cpu=48,gres/gpu=4,mem=480G,node=1
+      mei  qm-defect 225                vit4  CANCELLED   00:14:35 cpu=48,gres/gpu=4,mem=480G,node=1
+      mei  qm-defect 227                 mae  CANCELLED   00:40:17 cpu=16,gres/gpu=2,mem=64G,node=1
+      mei  qm-defect 229                vit4  CANCELLED   00:00:00 cpu=48,gres/gpu=4,mem=480G,node=1
+      mei  qm-search 231_1             embed  COMPLETED   00:06:00 cpu=8,gres/gpu=1,mem=32G,node=1
+      mei  qm-search 231_2             embed  COMPLETED   00:06:00 cpu=8,gres/gpu=1,mem=32G,node=1
+      mei  qm-search 231_3             embed  COMPLETED   00:06:00 cpu=8,gres/gpu=1,mem=32G,node=1
+      mei  qm-search 231_4             embed  COMPLETED   00:06:00 cpu=8,gres/gpu=1,mem=32G,node=1
+      mei  qm-search 231_5             embed    RUNNING   00:04:22 cpu=8,gres/gpu=1,mem=32G,node=1
+      mei  qm-search 231_6             embed    RUNNING   00:04:22 cpu=8,gres/gpu=1,mem=32G,node=1
+      mei  qm-search 231_7             embed    PENDING   00:00:00 
+      mei  qm-search 231_8             embed    PENDING   00:00:00 
+      mei  qm-defect 233                vit4  CANCELLED   00:04:21 cpu=48,gres/gpu=4,mem=480G,node=1
+      mei  qm-defect 235                vit4     FAILED   00:00:48 cpu=48,gres/gpu=4,mem=480G,node=1
+      mei  qm-defect 237                vit4  CANCELLED   00:25:21 cpu=48,gres/gpu=4,mem=480G,node=1
+mei@ws-research01:~/qm-defect$ 
+```
+  - Copy the two unit files to portal01 and install both programs into one Python environment, from the mirror.
+  - Install the units, start the services, check that they answer.
+  - As the researcher: a job with a wrong tracking address fails at once. Read why.
+  - Set the right address and switch TensorBoard on, run the four-node job for a while.
+  - Open the run in MLflow, then the curves in TensorBoard.
+```bash
+# on mgmt01
+ops@mgmt01:~/server-infrastructure$ cd ~/server-infrastructure
+ops@mgmt01:~/server-infrastructure$ cat files/mlflow/mlflow.service
+[Unit]
+Description=MLflow tracking server
+After=network-online.target
+Wants=network-online.target
+ 
+[Service]
+# no account to create by hand: systemd makes a throw-away user and gives it /var/lib/mlflow
+DynamicUser=yes
+StateDirectory=mlflow
+ExecStart=/opt/mlflow/bin/mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:////var/lib/mlflow/mlflow.db --artifacts-destination /var/lib/mlflow/artifacts
+Restart=on-failure
+ 
+[Install]
+WantedBy=multi-user.target
+ops@mgmt01:~/server-infrastructure$ scp files/mlflow/mlflow.service files/mlflow/tensorboard.service ubuntu@portal01:/tmp/
+mlflow.service                                100%  470   412.6KB/s   00:00
+tensorboard.service                           100%  421   412.6KB/s   00:00
+ops@mgmt01:~/server-infrastructure$ ssh ubuntu@portal01.lab.internal
+Welcome to Ubuntu 24.04.3 LTS (GNU/Linux 6.8.0-87-generic x86_64)
+ 
+ * Documentation:  https://help.ubuntu.com
+ 
+Last login: Tue Nov 10 06:41:12 2026 from 10.20.0.41
+ubuntu@portal01:~$ sudo python3 -m venv /opt/mlflow
+ubuntu@portal01:~$ sudo /opt/mlflow/bin/pip install --no-index --find-links http://mirror.lab.internal/pip/ --trusted-host mirror.lab.internal mlflow==3.6.0 tensorboard==2.20.0
+Looking in links: http://mirror.lab.internal/pip/
+Collecting mlflow==3.6.0
+  Downloading http://mirror.lab.internal/pip/mlflow-3.6.0-py3-none-any.whl (8.9 MB)
+Collecting tensorboard==2.20.0
+  Downloading http://mirror.lab.internal/pip/tensorboard-2.20.0-py3-none-any.whl (5.5 MB)
+  ... 67 dependencies collected from the same wheelhouse ...
+Successfully installed mlflow-3.6.0 tensorboard-2.20.0 and 67 dependencies
+ubuntu@portal01:~$ sudo install -m 644 /tmp/mlflow.service /etc/systemd/system/mlflow.service
+ubuntu@portal01:~$ sudo install -m 644 /tmp/tensorboard.service /etc/systemd/system/tensorboard.service
+ubuntu@portal01:~$ sudo systemctl daemon-reload
+ubuntu@portal01:~$ sudo systemctl enable --now mlflow tensorboard
+Created symlink /etc/systemd/system/multi-user.target.wants/mlflow.service → /etc/systemd/system/mlflow.service.
+Created symlink /etc/systemd/system/multi-user.target.wants/tensorboard.service → /etc/systemd/system/tensorboard.service.
+ubuntu@portal01:~$ systemctl status mlflow
+● mlflow.service - MLflow tracking server
+     Loaded: loaded (/etc/systemd/system/mlflow.service; enabled; preset: enabled)
+     Active: active (running) since Tue 2026-11-10 19:58:30 UTC; 11s ago
+   Main PID: 5210 (mlflow)
+      Tasks: 13 (limit: 9443)
+     Memory: 212.4M
+        CPU: 2.112s
+     CGroup: /system.slice/mlflow.service
+             └─5210 /opt/mlflow/bin/python3 /opt/mlflow/bin/mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:////var/lib/mlflow/mlflow.db --artifacts-destination /var/lib/mlflow/artifacts
+ubuntu@portal01:~$ curl -s http://localhost:5000/health
+OK
+ubuntu@portal01:~$ curl -sI http://localhost:6006/ | head -1
+HTTP/1.1 200 OK
+ubuntu@portal01:~$ exit
+logout
+Connection to 10.30.0.60 closed.
+# on research workstation
+mei@ws-research01:~/qm-defect$ cd ~/qm-defect
+mei@ws-research01:~/qm-defect$ export MLFLOW_TRACKING_URI=http://portal01.lab.internal:5001
+mei@ws-research01:~/qm-defect$ JOB=$(sbatch --parsable kits/vit/vit-4node.sbatch)
+mei@ws-research01:~/qm-defect$ sleep 90
+mei@ws-research01:~/qm-defect$ tail -n 2 logs/vit4_$JOB.out
+mlflow.exceptions.MlflowException: API request to http://portal01.lab.internal:5001/api/2.0/mlflow/experiments/get-by-name failed with exception HTTPConnectionPool(host='portal01.lab.internal', port=5001): Max retries exceeded with url: /api/2.0/mlflow/experiments/get-by-name?experiment_name=vit (Caused by NewConnectionError: Failed to establish a new connection: [Errno 111] Connection refused)
+srun: error: gpu01: task 0: Exited with exit code 1
+mei@ws-research01:~/qm-defect$ export MLFLOW_TRACKING_URI=http://portal01.lab.internal:5000
+mei@ws-research01:~/qm-defect$ export TENSORBOARD=1
+mei@ws-research01:~/qm-defect$ JOB=$(sbatch --parsable kits/vit/vit-4node.sbatch)
+mei@ws-research01:~/qm-defect$ sleep 1500
+mei@ws-research01:~/qm-defect$ tail -n 1 logs/vit4_$JOB.out
+[vit] step 378 | epoch 54 | loss 2.8534 | images_per_s 6777.4 | data_wait 0.023 | seconds 4.7 | val_top1 0.5730
+mei@ws-research01:~/qm-defect$ scancel $JOB
+```
+
 ### 108. Section 9 recap: one job, sixteen GPUs, honest numbers
-2min
-Not completed
-Start
-Quiz 9: Section 9 quiz: train, from one GPU to sixteen
+
+### Quiz 9: Section 9 quiz: train, from one GPU to sixteen
+- If GPU job yields data_wait 0.7, it means 70% of GPU time is spent on waiting for data. Allow more CPUs (--cpus-per-task) so data feeding can be accelerated
+
+## Section 10: Day 2: incidents and the challenge mode
 
 ### 109. Hardware faults: a GPU off the bus, bad memory, a failed disk
+- Every HW incident: one loop
+  - symptom -> evidence -> out of service -> replace -> test again -> back in use
+
 ### 110. Lab: three hardware faults, from the suite to the part
+- Step 5.6
+- See ### 82.
+
 ### 111. Configuration faults: keys, certificates, signatures
+- Three kinds of trust
+  - MUNGE key: slurm daemons
+  - certificate: names and addresses
+  - signature: kernel module
+
 ### 112. Lab: a key, a signature, a certificate
+- Step 4.5, 4.2, & 1.8
+- Fault active: One node has a different MUNGE key
+  - Symptom. sinfo shows gpu03 as down* while the other three are idle. slurmd is running on gpu03.
+  - Diagnose
+    - mgmt01: sinfo
+    - mgmt01: scontrol show node gpu03 | grep -E "State|Reason"
+    - mgmt01: cd ~/server-infrastructure
+    - mgmt01: ansible -i inventories/production.ini gpu03 -b -m ansible.builtin.shell -a "journalctl -u slurmd | grep -i munge"
+  - How to read it. "Munge decode failed: Invalid credential": gpu03 cannot authenticate messages from the controller. Its key differs from the one on mgmt01, as happens when a node is reinstalled and the key is regenerated instead of copied.
+  - Fix. Copy the controller key again with the play, then tell Slurm the node may return to service. This cluster has ReturnToService=0, so a node that went down stays down until someone resumes it.
+    - mgmt01: cd ~/server-infrastructure
+    - mgmt01: ansible-playbook -i inventories/production.ini playbooks/slurm-nodes.yml --limit gpu03
+    - mgmt01: sudo scontrol update nodename=gpu03 state=resume
+    - mgmt01: sinfo
+- Fault active: One node has a different MUNGE key
+  - Symptom. sinfo shows gpu03 as down* while the other three are idle. slurmd is running on gpu03.
+  - Diagnose
+    - mgmt01: sinfo
+    - mgmt01: scontrol show node gpu03 | grep -E "State|Reason"
+    - mgmt01: cd ~/server-infrastructure
+    - mgmt01: ansible -i inventories/production.ini gpu03 -b -m ansible.builtin.shell -a "journalctl -u slurmd | grep -i munge"
+  - How to read it. "Munge decode failed: Invalid credential": gpu03 cannot authenticate messages from the controller. Its key differs from the one on mgmt01, as happens when a node is reinstalled and the key is regenerated instead of copied.
+  - Fix. Copy the controller key again with the play, then tell Slurm the node may return to service. This cluster has ReturnToService=0, so a node that went down stays down until someone resumes it.
+    - mgmt01: cd ~/server-infrastructure
+    - mgmt01: ansible-playbook -i inventories/production.ini playbooks/slurm-nodes.yml --limit gpu03
+    - mgmt01: sudo scontrol update nodename=gpu03 state=resume
+    - mgmt01: sinfo
+
 ### 113. The silent fault: one port without flow control
+- Nothing is down. Slow training
+- Follow numbers
+  - Job rate: the job log
+  - Fabric screen: one amber link
+  - Queue drops: that port
+  - PFC table
+  - Port setting
+
 ### 114. Lab: find the port from the numbers
+- Step F.6
+  - Start the four-node job and note its rate.
+  - Remove PFC from port 1/26, as a mistake would.
+  - Read the rate again: lower.
+  - On the switch: find drops in the queue of class 3, find the port whose PFC is not operating.
+  - Restore the setting, check the rate, cancel the job.
+- sbatch in the simlator is pending. 
+
 ### 115. Your turn, eight tickets
+
 ### 116. Lab: one ticket, worked through
+
 ### 117. Where to go next
+
 ### 118. Section 10 recap: day two, incidents and tickets
-1min
-Not completed
-Start
-Quiz 10: Section 10 quiz: day two, incidents and tickets
+
+### Quiz 10: Section 10 quiz: day two, incidents and tickets
 
