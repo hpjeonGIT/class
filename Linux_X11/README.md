@@ -2,6 +2,178 @@
 - Summary and note for operating/architecting Linux and X11 over Linux workstation/cluster
   - Updated as of Sept 2026
 
+## Some CLI commands
+- findmnt
+  - Gets information from /etc/fstab, /etc/mtab, /proc/self/mountinfo
+  - Default shows tree view
+  - `findmnt -l` # no tree view
+  - `findmnt -t ext4` # ext4 only
+  - `findmnt --fstab` # info from /etc/fstab
+- lsblk
+  - Lists Linux block devices
+  - `lsblk -t` # tree view
+  - `lsblk -a` # all
+  - `lsblk -b` # in bytes
+  - `lsblk -d` # no slave/sub-items
+- timedatectl
+  - Displays and manage the system clock, time zone, HW clock (RTC), and network time synchronization
+- systemd-analyze
+  - Inspects systemd boot performance, service dependencies, and unit-file correctness
+```bash
+$ systemd-analyze
+Startup finished in 7.240s (firmware) + 2.467s (loader) + 2.240s (kernel) + 9.654s (userspace) = 21.602s 
+graphical.target reached after 9.645s in userspace.
+$ systemd-analyze time
+Startup finished in 7.240s (firmware) + 2.467s (loader) + 2.240s (kernel) + 9.654s (userspace) = 21.602s 
+graphical.target reached after 9.645s in userspace.
+$ systemd-analyze blame
+5.460s NetworkManager-wait-online.service
+3.883s plymouth-quit-wait.service
+2.059s thermald.service
+1.610s NetworkManager.service
+1.275s snap.docker.nvidia-container-toolkit.service
+1.011s snapd.seeded.service
+ 923ms snapd.service
+ 854ms snapd.apparmor.service
+ 418ms dev-loop58.device
+...
+$ systemd-analyze critical-chain
+The time when unit became active or started is printed after the "@" character.
+The time the unit took to start is printed after the "+" character.
+
+graphical.target @9.645s
+└─multi-user.target @9.645s
+  └─kerneloops.service @9.630s +14ms
+    └─network-online.target @9.621s
+      └─NetworkManager-wait-online.service @4.160s +5.460s
+        └─NetworkManager.service @2.542s +1.610s
+          └─dbus.service @2.467s +63ms
+            └─basic.target @2.461s
+              └─sockets.target @2.461s
+                └─snapd.socket @2.460s +631us
+                  └─sysinit.target @2.448s
+...
+```  
+- maas
+  - Canonical's Metal As A Service bare-metal server management
+  - Automates bare metal servers on HW level (BMC, PXE, ...)
+- cloud-init
+  - Provides a mechanism for cloud instance initialization. Automates server configuration on OS level
+  - Similar to docker while config file is YAML
+  - `cloud-init status --long`
+- mokutil
+  - Machine Owner Keys (MOK) utility in UEFI Secure Boot
+```bash
+  $ mokutil --version
+0.6.0
+$ mokutil --sb-state
+SecureBoot disabled
+Platform is in Setup Mode
+$ mokutil --list-enrolled
+[key 1]
+SHA1 Fingerprint: ...76:a0:92:...
+Certificate:
+    Data:
+        Version: 3 (0x2)
+        Serial Number:
+...        
+```
+- dig
+  - Querying Domain Name System servers
+```bash
+$ dig google.com
+
+; <<>> DiG 9.18.39-0ubuntu0.24.04.9-Ubuntu <<>> google.com
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 64482
+;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
+
+;; OPT PSEUDOSECTION:
+; EDNS: version: 0, flags:; udp: 65494
+;; QUESTION SECTION:
+;google.com.			IN	A
+
+;; ANSWER SECTION:
+google.com.		225	IN	A	142.250.217.14
+
+;; Query time: 0 msec
+;; SERVER: 127.0.0.53#53(127.0.0.53) (UDP)
+;; WHEN: Wed Dec 30 14:13:33 EST 2026
+;; MSG SIZE  rcvd: 55
+
+$ dig +short google.com
+142.250.217.14
+$ dig +noall +answer google.com
+google.com.		152	IN	A	142.250.217.14
+$ dig google.com +trace
+
+; <<>> DiG 9.18.39-0ubuntu0.24.04.9-Ubuntu <<>> google.com +trace
+;; global options: +cmd
+.			432176	IN	NS	l.root-servers.net.
+.			432176	IN	NS	m.root-servers.net.
+.			432176	IN	NS	a.root-servers.net.
+...
+```
+- stress-ng
+  - A tool to load and stress a computer system
+```bash
+$ stress-ng --cpu 4 --timeout 10 # 4cpus for 10 sec
+stress-ng: info:  [19793] setting to a 10 secs run per stressor
+stress-ng: info:  [19793] dispatching hogs: 4 cpu
+stress-ng: info:  [19793] skipped: 0
+stress-ng: info:  [19793] passed: 4: cpu (4)
+stress-ng: info:  [19793] failed: 0
+stress-ng: info:  [19793] metrics untrustworthy: 0
+stress-ng: info:  [19793] successful run completed in 10.01 secs
+$ stress-ng --cpu 0 --timeout 10s #  all cpus
+stress-ng: info:  [19988] setting to a 10 secs run per stressor
+stress-ng: info:  [19988] dispatching hogs: 8 cpu
+stress-ng: info:  [19988] skipped: 0
+stress-ng: info:  [19988] passed: 8: cpu (8)
+stress-ng: info:  [19988] failed: 0
+stress-ng: info:  [19988] metrics untrustworthy: 0
+stress-ng: info:  [19988] successful run completed in 10.01 secs
+```
+- ip
+```bash
+$ ip -br addr
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+enp4s0           DOWN           
+wlp3s0           UP             192.168.1.13/24 
+...
+docker0          DOWN           172.17.0.1/16 
+$ ip -br addr show wlp3s0
+wlp3s0           UP             192.168.1.13/24 
+...
+$ ip route
+default via 192.168.1.1 dev wlp3s0 proto dhcp src 192.168.1.13 metric 600 
+172.17.0.0/16 dev docker0 proto kernel scope link src 172.17.0.1 linkdown 
+172.18.0.0/16 dev br-790f1b3a80b1 proto kernel scope link src 172.18.0.1 linkdown 
+192.168.1.0/24 dev wlp3s0 proto kernel scope link src 192.168.1.13 metric 600 x
+$ ip neigh show dev wlp3s0
+192.168.1.1 lladdr ... REACHABLE 
+192.168.1.177 lladdr ... STALE 
+... lladdr ... router REACHABLE 
+... lladdr ... router REACHABLE 
+... lladdr ... STALE 
+... lladdr ... router STALE 
+```  
+- ipcalc
+  - Caculates network details from an IPv4 address and subnet  prefix
+```bash
+$ ipcalc 192.168.1.13/24
+Address:   192.168.1.13         11000000.10101000.00000001. 00001101
+Netmask:   255.255.255.0 = 24   11111111.11111111.11111111. 00000000
+Wildcard:  0.0.0.255            00000000.00000000.00000000. 11111111
+=>
+Network:   192.168.1.0/24       11000000.10101000.00000001. 00000000
+HostMin:   192.168.1.1          11000000.10101000.00000001. 00000001
+HostMax:   192.168.1.254        11000000.10101000.00000001. 11111110
+Broadcast: 192.168.1.255        11000000.10101000.00000001. 11111111
+Hosts/Net: 254                   Class C, Private Internet
+```
+
 ## Systemd comand line utilities
 - systemctl
 - journalctl
@@ -484,6 +656,83 @@ SHELL ["/bin/bash", "-c"]
   - Found that 101 vs 201 had different netmask => Asymmetric subnetting
 - 192.168.1.101 has /26. When it tries to reach 201, it will send packet to default gateway as it thinks 201 is outside of subnet
 - 192.168.1.201 has /24. Now it tries to respond but it thinks 101 is inside of subnet, and ARPs directly to 101. So handshake fails
+
+---------------------------------------------------------------------------
+
+# Linux Signal
+
+## How to use kill command
+- kill is not a command to "terminate" processes
+- It can terminate still but basically interrupts processes by sending a signal
+- `kill -SIGINT <pid>` == `kill -2 <pid>`
+- For the numbering of signals:
+```bash
+$ kill -l
+ 1) SIGHUP	 2) SIGINT	 3) SIGQUIT	 4) SIGILL	 5) SIGTRAP
+ 6) SIGABRT	 7) SIGBUS	 8) SIGFPE	 9) SIGKILL	10) SIGUSR1
+11) SIGSEGV	12) SIGUSR2	13) SIGPIPE	14) SIGALRM	15) SIGTERM
+16) SIGSTKFLT	17) SIGCHLD	18) SIGCONT	19) SIGSTOP	20) SIGTSTP
+21) SIGTTIN	22) SIGTTOU	23) SIGURG	24) SIGXCPU	25) SIGXFSZ
+26) SIGVTALRM	27) SIGPROF	28) SIGWINCH	29) SIGIO	30) SIGPWR
+31) SIGSYS	34) SIGRTMIN	35) SIGRTMIN+1	36) SIGRTMIN+2	37) SIGRTMIN+3
+38) SIGRTMIN+4	39) SIGRTMIN+5	40) SIGRTMIN+6	41) SIGRTMIN+7	42) SIGRTMIN+8
+43) SIGRTMIN+9	44) SIGRTMIN+10	45) SIGRTMIN+11	46) SIGRTMIN+1247) SIGRTMIN+13
+48) SIGRTMIN+14	49) SIGRTMIN+15	50) SIGRTMAX-14	51) SIGRTMAX-1352) SIGRTMAX-12
+53) SIGRTMAX-11	54) SIGRTMAX-10	55) SIGRTMAX-9	56) SIGRTMAX-8	57) SIGRTMAX-7
+58) SIGRTMAX-6	59) SIGRTMAX-5	60) SIGRTMAX-4	61) SIGRTMAX-3	62) SIGRTMAX-2
+63) SIGRTMAX-1	64) SIGRTMAX	
+```
+
+## How to use trap
+- Not a binary command but a shell built-in command
+```bash
+$ type trap
+trap is a shell builtin
+$ trap -l
+ 1) SIGHUP	 2) SIGINT	 3) SIGQUIT	 4) SIGILL	 5) SIGTRAP
+ 6) SIGABRT	 7) SIGBUS	 8) SIGFPE	 9) SIGKILL	10) SIGUSR1
+11) SIGSEGV	12) SIGUSR2	13) SIGPIPE	14) SIGALRM	15) SIGTERM
+16) SIGSTKFLT	17) SIGCHLD	18) SIGCONT	19) SIGSTOP	20) SIGTSTP
+21) SIGTTIN	22) SIGTTOU	23) SIGURG	24) SIGXCPU	25) SIGXFSZ
+26) SIGVTALRM	27) SIGPROF	28) SIGWINCH	29) SIGIO	30) SIGPWR
+31) SIGSYS	34) SIGRTMIN	35) SIGRTMIN+1	36) SIGRTMIN+2	37) SIGRTMIN+3
+38) SIGRTMIN+4	39) SIGRTMIN+5	40) SIGRTMIN+6	41) SIGRTMIN+7	42) SIGRTMIN+8
+43) SIGRTMIN+9	44) SIGRTMIN+10	45) SIGRTMIN+11	46) SIGRTMIN+12	47) SIGRTMIN+13
+48) SIGRTMIN+14	49) SIGRTMIN+15	50) SIGRTMAX-14	51) SIGRTMAX-13	52) SIGRTMAX-12
+53) SIGRTMAX-11	54) SIGRTMAX-10	55) SIGRTMAX-9	56) SIGRTMAX-8	57) SIGRTMAX-7
+58) SIGRTMAX-6	59) SIGRTMAX-5	60) SIGRTMAX-4	61) SIGRTMAX-3	62) SIGRTMAX-2
+63) SIGRTMAX-1	64) SIGRTMAX	
+```
+- Cannot ignore SIGKILL
+
+## When we need kill and trap
+- kill is a sender while trap is a receiver
+- trap command can be located within shell scripts, running cleanup tasks when appropriate signals are triggered
+- In terminal 1, run a following script
+```bash
+#!/bin/bash
+trap "echo Booh!" SIGINT SIGTERM
+echo "pid is $$"
+while :
+do 
+ a=1
+done
+```
+- Demo:
+```bash
+$ bash ./test.sh 
+pid is 74812
+Booh!  ------> when SIGINT was sent      
+Booh!  ------> when SIGTERM was sent
+Killed ------> when SIGKILL was sent
+```
+- In terminal 2, send signals using kill command
+```
+$ kill -SIGINT 74812
+$ kill -SIGTERM 74812
+$ kill -SIGKILL 74812
+```
+- Note that SIGINT/SIGTERM doesn't terminate the script
 
 ---------------------------------------------------------------------------
 
